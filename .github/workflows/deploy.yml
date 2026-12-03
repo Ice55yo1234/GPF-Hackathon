@@ -1,9 +1,8 @@
 name: Deploy to GitHub Pages
 
+# Manual trigger so pushes work cleanly via GitHub Pages `/docs` branch deployment
+# even when custom Actions runners are billing-restricted on the account.
 on:
-  push:
-    branches:
-      - main
   workflow_dispatch:
 
 permissions:
@@ -25,7 +24,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
 
       - name: Configure GitHub Pages
@@ -43,7 +42,7 @@ jobs:
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          path: ./dist
+          path: ./docs
 
   deploy:
     needs: build

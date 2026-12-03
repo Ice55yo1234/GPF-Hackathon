@@ -5,6 +5,8 @@ export default defineConfig({
   base: '/GPF-Hackathon/',
   plugins: [react()],
   build: {
+    outDir: 'docs',
+    emptyOutDir: true,
     rollupOptions: {
       output: {
         manualChunks: {
