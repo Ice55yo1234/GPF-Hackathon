@@ -1,93 +1,74 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import type { User } from '@supabase/supabase-js';
 import { Header } from './components/Header';
+import { HeroShortcutBanner } from './components/HeroShortcutBanner';
 import { CashflowTab } from './components/CashflowTab';
 import { SimulatorTab } from './components/SimulatorTab';
 import { CheatSheetTab } from './components/CheatSheetTab';
 import { AuthModal } from './components/AuthModal';
+import { PdpaModal } from './components/PdpaModal';
 import { ToastContainer } from './components/Toast';
 import {
-  GPF_PERSONA_PRESETS,
   GPF_RULES_CONFIG,
-  getPersonaById,
+  INITIAL_PERSONAL_PLAN,
   getPlanById,
 } from './data/gpfConstants';
 import {
-  fetchMemberPlan,
-  supabase,
-  upsertMemberPlan,
-  type MemberPlanRow,
-} from './lib/supabase';
+  deleteUserAccountPermanently,
+  exportUserPdpaJson,
+  logoutCurrentUser,
+  persistUserPlan,
+  restoreSessionWithPlan,
+} from './services/authService';
 import {
   simulateRetirement,
   solveCashflowAndDebtComparison,
 } from './utils/gpfCalculator';
 import type {
+  AuthenticatedSession,
   FinancialInput,
+  FontScale,
   InvestmentPlanId,
-  PersonaSegmentId,
+  PersonalPlanData,
   ToastMessage,
   WorkspaceTab,
 } from './types/lifeshift';
 
-const LOCAL_DRAFT_KEY = 'lifeshift_plan_draft_v4';
+const VISITOR_DRAFT_KEY = 'lifeshift_visitor_draft_v1';
+const FONT_SCALE_STORAGE_KEY = 'lifeshift_font_scale_v1';
 
-interface PlanWorkingState {
-  personaId: PersonaSegmentId;
-  fullName: string;
-  age: number;
-  salary: number;
-  monthlyExpense: number;
-  coopDebtRate: number;
-  currentGpfBalance: number;
-  extraSavingPct: number;
-  selectedPlanId: InvestmentPlanId;
-  targetRetirementIncome: number;
-  includeGovPensionEstimate: boolean;
-  includeCompensation2Pct: boolean;
-  crisisStressTest: boolean;
-  salaryRaiseBoosterOn: boolean;
-}
-
-function createStateFromPersona(personaId: PersonaSegmentId): PlanWorkingState {
-  const p = getPersonaById(personaId);
-  return {
-    personaId: p.id,
-    fullName: '',
-    age: p.age,
-    salary: p.salary,
-    monthlyExpense: p.monthlyExpense,
-    coopDebtRate: p.coopDebtRate,
-    currentGpfBalance: p.currentSavings,
-    extraSavingPct: p.extraSavingsPct > 0 ? p.extraSavingsPct : 3,
-    selectedPlanId: p.recommendedPlanId,
-    targetRetirementIncome: p.monthlyGoal,
-    includeGovPensionEstimate: true,
-    includeCompensation2Pct: p.includeCompensation2Pct,
-    crisisStressTest: false,
-    salaryRaiseBoosterOn: false,
-  };
-}
-
-function loadInitialPlanState(): PlanWorkingState {
-  const fallback = createStateFromPersona('starter');
+function loadInitialFontScale(): FontScale {
   try {
-    const raw = window.localStorage.getItem(LOCAL_DRAFT_KEY);
-    if (!raw) return fallback;
-    const parsed = JSON.parse(raw) as Partial<PlanWorkingState>;
-    return { ...fallback, ...parsed };
+    const saved = window.localStorage.getItem(FONT_SCALE_STORAGE_KEY);
+    if (saved === 'sm' || saved === 'md' || saved === 'lg') return saved;
   } catch {
-    return fallback;
+    // ignore
+  }
+  return 'md';
+}
+
+function loadVisitorDraft(): PersonalPlanData {
+  try {
+    const raw = window.localStorage.getItem(VISITOR_DRAFT_KEY);
+    if (!raw) return INITIAL_PERSONAL_PLAN;
+    const parsed = JSON.parse(raw) as Partial<PersonalPlanData>;
+    return { ...INITIAL_PERSONAL_PLAN, ...parsed };
+  } catch {
+    return INITIAL_PERSONAL_PLAN;
   }
 }
 
 export const App: React.FC = () => {
-  const [planState, setPlanState] = useState<PlanWorkingState>(loadInitialPlanState);
+  const [fontScale, setFontScale] = useState<FontScale>(loadInitialFontScale);
+  const [plan, setPlan] = useState<PersonalPlanData>(loadVisitorDraft);
+  const [session, setSession] = useState<AuthenticatedSession | null>(null);
   const [activeTab, setActiveTab] = useState<WorkspaceTab>('cashflow');
-  const [authUser, setAuthUser] = useState<User | null>(null);
+  const [crisisStressTest, setCrisisStressTest] = useState(false);
+  const [salaryRaiseBoosterOn, setSalaryRaiseBoosterOn] = useState(false);
+
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authInitialView, setAuthInitialView] = useState<'signin' | 'signup'>('signin');
-  const [savingToDb, setSavingToDb] = useState(false);
+  const [pdpaModalOpen, setPdpaModalOpen] = useState(false);
+  const [savingPlan, setSavingPlan] = useState(false);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
   const pushToast = useCallback(
@@ -105,121 +86,82 @@ export const App: React.FC = () => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
-  // Persist Guest draft locally so refreshes never lose user inputs
+  // Apply font-size accessibility scale (ก เล็ก / ก กลาง / ก ใหญ่) to root HTML element
   useEffect(() => {
+    document.documentElement.setAttribute('data-font-scale', fontScale);
     try {
-      window.localStorage.setItem(LOCAL_DRAFT_KEY, JSON.stringify(planState));
+      window.localStorage.setItem(FONT_SCALE_STORAGE_KEY, fontScale);
     } catch {
-      // ignore storage errors
+      // ignore
     }
-  }, [planState]);
+  }, [fontScale]);
 
-  const hydrateFromDatabase = useCallback(
-    async (user: User) => {
-      const { data, error } = await fetchMemberPlan(user.id);
-      if (error || !data) return;
-
-      const validPlanId: InvestmentPlanId =
-        data.selected_plan === 'money_market' ||
-        data.selected_plan === 'fixed_income' ||
-        data.selected_plan === 'lifepath' ||
-        data.selected_plan === 'equity'
-          ? data.selected_plan
-          : 'lifepath';
-
-      setPlanState((prev) => ({
-        ...prev,
-        fullName:
-          data.full_name ||
-          (user.user_metadata?.full_name as string | undefined) ||
-          prev.fullName,
-        age: Number(data.age) || prev.age,
-        salary: Number(data.salary) || prev.salary,
-        monthlyExpense: Number(data.monthly_expense) ?? prev.monthlyExpense,
-        coopDebtRate: Number(data.coop_debt_rate) ?? prev.coopDebtRate,
-        currentGpfBalance: Number(data.current_gpf_balance) ?? prev.currentGpfBalance,
-        extraSavingPct: Number(data.extra_saving_pct) ?? prev.extraSavingPct,
-        selectedPlanId: validPlanId,
-        targetRetirementIncome:
-          Number(data.target_retirement_income) || prev.targetRetirementIncome,
-      }));
-    },
-    []
-  );
-
-  // Subscribe to real Supabase Auth session changes
+  // Restore encrypted user session & personal plan on initial load
   useEffect(() => {
-    if (!supabase) return;
-
-    supabase.auth.getSession().then(({ data }) => {
-      const currentUser = data.session?.user ?? null;
-      setAuthUser(currentUser);
-      if (currentUser) {
-        hydrateFromDatabase(currentUser);
+    restoreSessionWithPlan().then((restored) => {
+      if (restored) {
+        setSession(restored.session);
+        setPlan(restored.plan);
       }
     });
+  }, []);
 
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
-      const nextUser = session?.user ?? null;
-      setAuthUser(nextUser);
-      if (nextUser) {
-        hydrateFromDatabase(nextUser);
+  // Keep visitor draft saved until they register, and auto-persist encrypted plan changes for logged-in members
+  useEffect(() => {
+    if (!session) {
+      try {
+        window.localStorage.setItem(VISITOR_DRAFT_KEY, JSON.stringify(plan));
+      } catch {
+        // ignore
       }
-    });
+    }
+  }, [plan, session]);
 
-    return () => {
-      listener.subscription.unsubscribe();
-    };
-  }, [hydrateFromDatabase]);
-
-  const selectedPlan = useMemo(
-    () => getPlanById(planState.selectedPlanId),
-    [planState.selectedPlanId]
+  const selectedPlanObj = useMemo(
+    () => getPlanById(plan.selectedPlan),
+    [plan.selectedPlan]
   );
 
-  const estimatedServiceYearsNow = useMemo(
-    () => Math.max(1, planState.age - 25),
-    [planState.age]
+  const estimatedServiceYears = useMemo(
+    () => Math.max(1, plan.age - 24),
+    [plan.age]
   );
 
-  // Baseline path (0% extra savings on Conservative/Fixed Income reference) so Tab 2 always shows clear comparison
   const baseZeroExtraInput: FinancialInput = useMemo(
     () => ({
-      mode: authUser ? 'member' : 'guest',
-      personaId: planState.personaId,
-      currentAge: planState.age,
+      currentAge: plan.age,
       retirementAge: GPF_RULES_CONFIG.DEFAULT_RETIREMENT_AGE,
-      currentSalary: planState.salary,
+      currentSalary: plan.salary,
       salaryGrowthRate: GPF_RULES_CONFIG.DEFAULT_SALARY_GROWTH_RATE,
       inflationRate: GPF_RULES_CONFIG.DEFAULT_INFLATION_RATE,
-      yearsOfService: estimatedServiceYearsNow,
-      currentSavings: planState.currentGpfBalance,
+      yearsOfService: estimatedServiceYears,
+      currentSavings: plan.currentGpfBalance,
       basicMemberRate: GPF_RULES_CONFIG.BASIC_MEMBER_RATE,
       extraSavingsPct: 0,
       govMatchRate: GPF_RULES_CONFIG.GOV_MATCH_RATE,
-      includeCompensation2Pct: planState.includeCompensation2Pct,
+      includeCompensation2Pct: plan.includeCompensation2Pct,
       annualReturnRate: 0.032,
       crisisShockFactor: 0.18,
       crisisStressTest: false,
       salaryRaiseAutoSaveRatio: 0,
       retirementYears: GPF_RULES_CONFIG.DEFAULT_RETIREMENT_YEARS,
       postRetirementReturnRate: GPF_RULES_CONFIG.DEFAULT_POST_RETIREMENT_RETURN,
-      monthlyGoal: planState.targetRetirementIncome,
-      includeGovPensionEstimate: planState.includeGovPensionEstimate,
+      monthlyGoal: plan.targetRetirementIncome,
+      includeGovPensionEstimate: plan.includeGovPensionEstimate,
     }),
-    [authUser, planState, estimatedServiceYearsNow]
+    [plan, estimatedServiceYears]
   );
 
   const currentSimInput: FinancialInput = useMemo(
     () => ({
       ...baseZeroExtraInput,
-      extraSavingsPct: planState.extraSavingPct,
-      annualReturnRate: selectedPlan.annualReturnRate,
-      crisisShockFactor: selectedPlan.crisisShockFactor,
-      crisisStressTest: planState.crisisStressTest,
-      salaryRaiseAutoSaveRatio: planState.salaryRaiseBoosterOn ? 0.25 : 0,
+      extraSavingsPct: plan.extraSavingPct,
+      annualReturnRate: selectedPlanObj.annualReturnRate,
+      crisisShockFactor: selectedPlanObj.crisisShockFactor,
+      crisisStressTest,
+      salaryRaiseAutoSaveRatio: salaryRaiseBoosterOn ? 0.25 : 0,
     }),
-    [baseZeroExtraInput, planState, selectedPlan]
+    [baseZeroExtraInput, plan.extraSavingPct, selectedPlanObj, crisisStressTest, salaryRaiseBoosterOn]
   );
 
   const currentSimResult = useMemo(
@@ -227,167 +169,184 @@ export const App: React.FC = () => {
     [currentSimInput]
   );
 
-  const authenticatedDisplayName = useMemo(() => {
-    if (!authUser) return null;
-    if (planState.fullName.trim()) return planState.fullName.trim();
-    const metaName = authUser.user_metadata?.full_name as string | undefined;
-    if (metaName?.trim()) return metaName.trim();
-    return authUser.email?.split('@')[0] ?? 'สมาชิก';
-  }, [authUser, planState.fullName]);
+  const openAuth = (view: 'signin' | 'signup') => {
+    setAuthInitialView(view);
+    setAuthModalOpen(true);
+  };
 
-  const draftPlanRowWithoutUserId: Omit<MemberPlanRow, 'user_id'> = useMemo(
-    () => ({
-      full_name: planState.fullName || authenticatedDisplayName || '',
-      age: planState.age,
-      salary: planState.salary,
-      monthly_expense: planState.monthlyExpense,
-      coop_debt_rate: planState.coopDebtRate,
-      current_gpf_balance: planState.currentGpfBalance,
-      extra_saving_pct: planState.extraSavingPct,
-      selected_plan: planState.selectedPlanId,
-      target_retirement_income: planState.targetRetirementIncome,
-    }),
-    [planState, authenticatedDisplayName]
-  );
-
-  const handleSelectPersona = (personaId: PersonaSegmentId) => {
-    const next = createStateFromPersona(personaId);
-    const solver = solveCashflowAndDebtComparison({
-      salary: next.salary,
-      monthlyExpense: next.monthlyExpense,
-      coopDebtRatePct: next.coopDebtRate,
-      planAnnualReturnRate: getPlanById(next.selectedPlanId).annualReturnRate,
-      yearsToRetire: Math.max(1, 60 - next.age),
-    });
-    setPlanState({
-      ...next,
-      extraSavingPct: solver.recommendedExtraPct > 0 ? solver.recommendedExtraPct : 2,
-    });
-    const preset = GPF_PERSONA_PRESETS.find((p) => p.id === personaId);
-    if (preset) {
-      pushToast(`โหลดข้อมูลตัวอย่าง ${preset.shortSwitchLabelTh}`, preset.taglineTh, 'info');
+  const handleShortcutSelect = (
+    target: 'cashflow' | 'simulator' | 'esg_plans' | 'cheatsheet'
+  ) => {
+    if (target === 'esg_plans') {
+      setActiveTab('simulator');
+      window.setTimeout(() => {
+        document
+          .getElementById('esg-plans-section')
+          ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 80);
+      return;
     }
+    setActiveTab(target);
   };
 
   const handleApplyCashflowToSimulator = (recommendedExtraPct: number) => {
-    const smartPct = recommendedExtraPct > 0 ? recommendedExtraPct : 2;
-    setPlanState((prev) => ({
-      ...prev,
-      extraSavingPct: smartPct,
-    }));
+    const nextPct = recommendedExtraPct > 0 ? recommendedExtraPct : 2;
+    setPlan((prev) => ({ ...prev, extraSavingPct: nextPct }));
     setActiveTab('simulator');
     pushToast(
-      `นำเพดานออมเพิ่ม ${smartPct}% เข้าสู่หน้าจำลองอนาคตแล้ว`,
-      'ลองปรับแผนการลงทุนหรือเปิดบูสเตอร์รอบเงินเดือนขึ้นต่อได้ทันที'
+      `นำอัตราออมเพิ่ม ${nextPct}% ไปคำนวณอนาคตแล้ว`,
+      'ปรับแผนการลงทุนหรือทดสอบเงินบำนาญต่อได้ทันที'
     );
   };
 
-  const handleSelectTab = (tab: WorkspaceTab) => {
-    // Ensure smart recommended delta is pre-loaded if user jumps straight to Tab 2 with 0%
-    if (tab === 'simulator' && planState.extraSavingPct === 0) {
-      const solver = solveCashflowAndDebtComparison({
-        salary: planState.salary,
-        monthlyExpense: planState.monthlyExpense,
-        coopDebtRatePct: planState.coopDebtRate,
-        planAnnualReturnRate: selectedPlan.annualReturnRate,
-        yearsToRetire: Math.max(1, 60 - planState.age),
-      });
-      setPlanState((prev) => ({
-        ...prev,
-        extraSavingPct: solver.recommendedExtraPct > 0 ? solver.recommendedExtraPct : 2,
-      }));
-    }
-    setActiveTab(tab);
-  };
-
   const handleSelectPlan = (planId: InvestmentPlanId) => {
-    const plan = getPlanById(planId);
-    setPlanState((prev) => ({ ...prev, selectedPlanId: planId }));
+    const chosen = getPlanById(planId);
+    setPlan((prev) => ({ ...prev, selectedPlan: planId }));
     pushToast(
-      `เลือก "${plan.nameTh}" เรียบร้อยแล้ว`,
-      `คาดการณ์ผลตอบแทนเฉลี่ย ${(plan.annualReturnRate * 100).toFixed(1)}% ต่อปี`
+      `เลือก "${chosen.nameTh}" เรียบร้อยแล้ว`,
+      `ผลตอบแทนคาดการณ์ระยะยาว ${(chosen.annualReturnRate * 100).toFixed(1)}% ต่อปี`
     );
   };
 
   const handleSaveToAccount = async () => {
-    if (!authUser) {
-      setAuthInitialView('signup');
-      setAuthModalOpen(true);
+    if (!session) {
+      openAuth('signup');
       return;
     }
 
-    setSavingToDb(true);
+    setSavingPlan(true);
     try {
-      const { error } = await upsertMemberPlan({
-        user_id: authUser.id,
-        ...draftPlanRowWithoutUserId,
+      await persistUserPlan(session.userId, {
+        ...plan,
+        fullName: session.fullName,
+        email: session.email,
       });
-
-      if (error) {
-        pushToast('ไม่สามารถบันทึกข้อมูลได้', error, 'warning');
-        return;
-      }
-
       pushToast(
-        'บันทึกแผนของคุณลงบัญชีเรียบร้อยแล้ว',
-        `ออมเพิ่ม ${planState.extraSavingPct}% • ${selectedPlan.nameTh}`
+        'บันทึกแผนการเงินเข้ารหัสลงบัญชีสำเร็จ',
+        `ออมเพิ่ม ${plan.extraSavingPct}% • ${selectedPlanObj.nameTh}`
       );
     } finally {
-      setSavingToDb(false);
+      setSavingPlan(false);
     }
   };
 
+  const handleAuthenticated = (
+    nextSession: AuthenticatedSession,
+    loadedPlan: PersonalPlanData,
+    isNewRegistration: boolean
+  ) => {
+    setSession(nextSession);
+    setPlan(loadedPlan);
+    pushToast(
+      isNewRegistration
+        ? `สร้างบัญชีสำเร็จ ยินดีต้อนรับคุณ ${nextSession.fullName}`
+        : `เข้าสู่ระบบสำเร็จ ยินดีต้อนรับคุณ ${nextSession.fullName}`,
+      isNewRegistration
+        ? 'เข้ารหัสและบันทึกแผนการเงินส่วนตัวของคุณเรียบร้อยแล้ว'
+        : 'โหลดข้อมูลแผนการเงินที่บันทึกไว้เรียบร้อยแล้ว'
+    );
+  };
+
   const handleSignOut = async () => {
-    if (supabase) {
-      await supabase.auth.signOut();
+    await logoutCurrentUser();
+    setSession(null);
+    pushToast('ออกจากระบบเรียบร้อยแล้ว', undefined, 'info');
+  };
+
+  const handleExportPdpaJson = async () => {
+    if (!session) return;
+    const bundle = await exportUserPdpaJson(session.userId);
+    if (!bundle) {
+      pushToast('ไม่พบข้อมูลสำหรับส่งออก', undefined, 'warning');
+      return;
     }
-    setAuthUser(null);
-    pushToast('ออกจากระบบเรียบร้อยแล้ว', 'คุณยังสามารถใช้งานโหมดทดลองต่อได้ทันที', 'info');
+
+    const blob = new Blob([JSON.stringify(bundle, null, 2)], {
+      type: 'application/json;charset=utf-8',
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    const filename = `lifeshift-pdpa-export-${new Date().toISOString().slice(0, 10)}.json`;
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+
+    pushToast('ส่งออกข้อมูลส่วนบุคคลสำเร็จ', `ดาวน์โหลดไฟล์ ${filename} เรียบร้อยแล้ว`);
+  };
+
+  const handleDeleteAccountPermanently = async () => {
+    if (!session) return;
+    await deleteUserAccountPermanently(session.userId);
+    window.localStorage.removeItem(VISITOR_DRAFT_KEY);
+    setSession(null);
+    setPlan(INITIAL_PERSONAL_PLAN);
+    setActiveTab('cashflow');
+    pushToast(
+      'ลบบัญชีและข้อมูลส่วนบุคคลทั้งหมดถาวรแล้ว',
+      'ข้อมูลของคุณถูกลบออกจากระบบจัดเก็บอย่างสมบูรณ์',
+      'info'
+    );
   };
 
   const handleCopyCheatSheet = async (text: string) => {
     try {
       await navigator.clipboard.writeText(text);
-      pushToast('คัดลอกโพยตั้งค่า My GPF แล้ว', 'นำไปวางในโน้ตหรือแชตครอบครัวได้ทันที');
+      pushToast('คัดลอกโพยตั้งค่า My GPF เรียบร้อยแล้ว', 'สามารถนำไปวางในโน้ตหรือแชตส่วนตัวได้ทันที');
     } catch {
-      pushToast('คัดลอกข้อความไม่สำเร็จ', 'กรุณาใช้ปุ่มพิมพ์ใบสรุปแทน', 'warning');
+      pushToast('ไม่สามารถคัดลอกอัตโนมัติได้', 'กรุณาใช้ปุ่มพิมพ์ใบสรุปแทน', 'warning');
     }
-  };
-
-  const handleResetDefault = () => {
-    window.localStorage.removeItem(LOCAL_DRAFT_KEY);
-    setPlanState(createStateFromPersona('starter'));
-    setActiveTab('cashflow');
-    pushToast('รีเซ็ตตัวเลขกลับเป็นค่าเริ่มต้นแล้ว', undefined, 'info');
   };
 
   return (
     <div className="app-shell">
       <Header
         activeTab={activeTab}
-        activePersonaId={planState.personaId}
-        authenticatedUserName={authenticatedDisplayName}
-        onSelectTab={handleSelectTab}
-        onSelectPersona={handleSelectPersona}
-        onOpenAuthModal={() => {
-          setAuthInitialView('signin');
-          setAuthModalOpen(true);
+        fontScale={fontScale}
+        session={session}
+        onChangeFontScale={setFontScale}
+        onSelectTab={(tab) => {
+          if (tab === 'simulator' && plan.extraSavingPct === 0) {
+            const solver = solveCashflowAndDebtComparison({
+              salary: plan.salary,
+              monthlyExpense: plan.monthlyExpense,
+              coopDebtRatePct: plan.coopDebtRate,
+              planAnnualReturnRate: selectedPlanObj.annualReturnRate,
+              yearsToRetire: Math.max(1, 60 - plan.age),
+            });
+            if (solver.recommendedExtraPct > 0) {
+              setPlan((prev) => ({ ...prev, extraSavingPct: solver.recommendedExtraPct }));
+            }
+          }
+          setActiveTab(tab);
         }}
+        onOpenAuthModal={openAuth}
+        onOpenPdpaModal={() => setPdpaModalOpen(true)}
         onSignOut={handleSignOut}
+      />
+
+      <HeroShortcutBanner
+        activeTab={activeTab}
+        session={session}
+        onShortcutSelect={handleShortcutSelect}
+        onPromptRegister={() => openAuth('signup')}
       />
 
       <main className="main-workspace">
         <div className="container">
           {activeTab === 'cashflow' && (
             <CashflowTab
-              age={planState.age}
-              salary={planState.salary}
-              monthlyExpense={planState.monthlyExpense}
-              coopDebtRate={planState.coopDebtRate}
-              currentGpfBalance={planState.currentGpfBalance}
-              planAnnualReturnRate={selectedPlan.annualReturnRate}
+              isLoggedIn={Boolean(session)}
+              age={plan.age}
+              salary={plan.salary}
+              monthlyExpense={plan.monthlyExpense}
+              coopDebtRate={plan.coopDebtRate}
+              currentGpfBalance={plan.currentGpfBalance}
+              planAnnualReturnRate={selectedPlanObj.annualReturnRate}
               onUpdateFields={(patch) =>
-                setPlanState((prev) => ({
+                setPlan((prev) => ({
                   ...prev,
                   age: patch.age ?? prev.age,
                   salary: patch.salary ?? prev.salary,
@@ -397,41 +356,48 @@ export const App: React.FC = () => {
                 }))
               }
               onApplyToSimulator={handleApplyCashflowToSimulator}
+              onSavePlan={handleSaveToAccount}
             />
           )}
 
           {activeTab === 'simulator' && (
             <SimulatorTab
+              isLoggedIn={Boolean(session)}
               baseZeroExtraInput={baseZeroExtraInput}
               currentSimInput={currentSimInput}
-              selectedPlanId={planState.selectedPlanId}
-              salaryRaiseBoosterOn={planState.salaryRaiseBoosterOn}
-              onUpdateSimulator={(patch) =>
-                setPlanState((prev) => ({
+              selectedPlanId={plan.selectedPlan}
+              salaryRaiseBoosterOn={salaryRaiseBoosterOn}
+              onUpdateSimulator={(patch) => {
+                if (patch.crisisStressTest !== undefined) {
+                  setCrisisStressTest(patch.crisisStressTest);
+                }
+                if (patch.salaryRaiseBoosterOn !== undefined) {
+                  setSalaryRaiseBoosterOn(patch.salaryRaiseBoosterOn);
+                }
+                setPlan((prev) => ({
                   ...prev,
                   extraSavingPct: patch.extraSavingsPct ?? prev.extraSavingPct,
                   includeCompensation2Pct:
                     patch.includeCompensation2Pct ?? prev.includeCompensation2Pct,
                   includeGovPensionEstimate:
                     patch.includeGovPensionEstimate ?? prev.includeGovPensionEstimate,
-                  crisisStressTest: patch.crisisStressTest ?? prev.crisisStressTest,
-                  salaryRaiseBoosterOn:
-                    patch.salaryRaiseBoosterOn ?? prev.salaryRaiseBoosterOn,
-                  targetRetirementIncome: patch.monthlyGoal ?? prev.targetRetirementIncome,
-                }))
-              }
+                  targetRetirementIncome:
+                    patch.monthlyGoal ?? prev.targetRetirementIncome,
+                }));
+              }}
               onSelectPlan={handleSelectPlan}
+              onSavePlan={handleSaveToAccount}
               onGoToCheatSheet={() => setActiveTab('cheatsheet')}
             />
           )}
 
           {activeTab === 'cheatsheet' && (
             <CheatSheetTab
-              userDisplayName={authenticatedDisplayName}
+              userDisplayName={session?.fullName ?? null}
               input={currentSimInput}
               result={currentSimResult}
-              selectedPlanId={planState.selectedPlanId}
-              savingToDb={savingToDb}
+              selectedPlanId={plan.selectedPlan}
+              savingPlan={savingPlan}
               onSaveToAccount={handleSaveToAccount}
               onCopyCheatSheet={handleCopyCheatSheet}
             />
@@ -451,14 +417,14 @@ export const App: React.FC = () => {
           }}
         >
           <div>
-            <strong style={{ color: 'var(--navy)' }}>LIFE//SHIFT</strong> • ทีมหมวกฟาง (GPF024A) — เครื่องมือช่วยวิเคราะห์และวางแผนการเงินส่วนบุคคลสำหรับข้าราชการ (ไม่ขอเลขบัตรประชาชนและไม่ได้เชื่อมคำสั่งทำรายการจริงของ กบข.)
+            <strong style={{ color: '#FFFFFF' }}>LIFE//SHIFT</strong> • พัฒนาโดยทีมหมวกฟาง (รหัสทีม GPF024A) — แพลตฟอร์มวิเคราะห์และวางแผนการเงินส่วนบุคคลสำหรับข้าราชการ ไม่จัดเก็บเลขประจำตัวประชาชนและรหัสผ่าน My GPF
           </div>
           <button
             type="button"
-            className="btn btn-outline btn-sm"
-            onClick={handleResetDefault}
+            className="utility-link-btn"
+            onClick={() => setPdpaModalOpen(true)}
           >
-            รีเซ็ตค่าเริ่มต้น
+            นโยบายและการจัดการข้อมูลส่วนบุคคล (PDPA)
           </button>
         </div>
       </footer>
@@ -466,9 +432,18 @@ export const App: React.FC = () => {
       <AuthModal
         isOpen={authModalOpen}
         initialView={authInitialView}
-        draftPlanWithoutUserId={draftPlanRowWithoutUserId}
+        currentPlanDraft={plan}
         onClose={() => setAuthModalOpen(false)}
-        onAuthSuccess={(title, desc) => pushToast(title, desc)}
+        onAuthenticated={handleAuthenticated}
+      />
+
+      <PdpaModal
+        isOpen={pdpaModalOpen}
+        session={session}
+        onClose={() => setPdpaModalOpen(false)}
+        onExportJson={handleExportPdpaJson}
+        onDeleteAccountPermanently={handleDeleteAccountPermanently}
+        onOpenSignIn={() => openAuth('signin')}
       />
 
       <ToastContainer toasts={toasts} onDismiss={dismissToast} />

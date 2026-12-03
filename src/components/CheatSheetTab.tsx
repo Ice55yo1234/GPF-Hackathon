@@ -24,7 +24,7 @@ interface CheatSheetTabProps {
   input: FinancialInput;
   result: SimulationResult;
   selectedPlanId: InvestmentPlanId;
-  savingToDb: boolean;
+  savingPlan: boolean;
   onSaveToAccount: () => void;
   onCopyCheatSheet: (summaryText: string) => void;
 }
@@ -34,7 +34,7 @@ export const CheatSheetTab: React.FC<CheatSheetTabProps> = ({
   input,
   result,
   selectedPlanId,
-  savingToDb,
+  savingPlan,
   onSaveToAccount,
   onCopyCheatSheet,
 }) => {
@@ -60,25 +60,24 @@ export const CheatSheetTab: React.FC<CheatSheetTabProps> = ({
   const buildSummaryText = () =>
     [
       'LIFE//SHIFT — ใบสรุปตั้งค่าแอป My GPF ส่วนตัว',
-      `สำหรับ: ${userDisplayName || 'ผู้วางแผนการเงินข้าราชการ'} (อายุ ${input.currentAge} ปี → เกษียณ 60 ปี)`,
+      `เจ้าของแผน: ${userDisplayName ? `คุณ ${userDisplayName}` : 'สมาชิก กบข.'} (อายุ ${input.currentAge} ปี → เกษียณ 60 ปี)`,
       '----------------------------------------------------',
-      `ขั้นตอนที่ 1: เปิดแอป My GPF → เมนู "เปลี่ยนแปลงอัตราเงินออมเพิ่ม" → ตั้งค่าออมเพิ่มเป็น ${input.extraSavingsPct}% (รวมสะสมพื้นฐาน 3% เป็น ${totalMemberPct}% ของเงินเดือน)`,
+      `ขั้นตอนที่ 1: เปิดแอป My GPF → เมนู "เปลี่ยนแปลงอัตราเงินออมเพิ่ม" → ปรับอัตราออมเพิ่มเป็น ${input.extraSavingsPct}% (รวมสะสมตามกฎหมาย 3% เป็น ${totalMemberPct}% ของเงินเดือน)`,
       `ขั้นตอนที่ 2: เมนู "เปลี่ยนแผนการลงทุน" → เลือก "${plan.nameTh}"`,
-      'ขั้นตอนที่ 3: ตั้งแจ้งเตือนในปฏิทินทุกเดือน เมษายน และ ตุลาคม (รอบเลื่อนเงินเดือน) เพื่อทบทวนปรับออมเพิ่มอีก 1%–2%',
+      'ขั้นตอนที่ 3: ตั้งแจ้งเตือนในปฏิทินทุกเดือน เมษายน และ ตุลาคม (รอบเลื่อนเงินเดือน) เพื่อปรับออมเพิ่มอีกปีละ 1%–2%',
       '----------------------------------------------------',
-      `• เงินใช้รายเดือนหลังเกษียณคาดการณ์ (ค่าเงินวันนี้): ${formatTHB(result.totalProjectedMonthlyTodayValue)} บาท/เดือน`,
+      `• เงินใช้รายเดือนหลังเกษียณในมูลค่าปัจจุบัน: ${formatTHB(result.totalProjectedMonthlyTodayValue)} บาท/เดือน`,
       `• เงินก้อน กบข. คาดการณ์ ณ อายุ 60 ปี: ${formatCompactTHB(result.totalProjectedFund)}`,
       `• ต้นทุนออมเพิ่มสุทธิหลังหักลดหย่อนภาษี: วันละ ${formatTHB(dailyNetCost)} บาท (${formatTHB(extraNetMonthly)} บาท/เดือน)`,
     ].join('\n');
 
   return (
-    <div style={{ maxWidth: 960, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 26 }}>
-      {/* Action Header */}
+    <div style={{ maxWidth: 980, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 24 }}>
       <div className="screen-header" style={{ marginBottom: 0 }}>
         <div>
-          <h1 className="screen-title">ใบสรุปตั้งค่าแอป My GPF ส่วนตัว</h1>
+          <h2 className="screen-title">โพยตั้งค่า My GPF ส่วนตัว</h2>
           <p className="screen-subtitle">
-            ทำตาม 3 ขั้นตอนนี้บนสมาร์ตโฟนของคุณ เพื่อเปลี่ยนแผนจำลองให้เป็นเงินเกษียณจริง
+            ทำตามคู่มือ 3 ขั้นตอนนี้บนแอปพลิเคชัน My GPF จริงของคุณ เพื่อเริ่มสร้างความมั่นคงหลังเกษียณตามแผนที่วางไว้
           </p>
         </div>
 
@@ -97,83 +96,118 @@ export const CheatSheetTab: React.FC<CheatSheetTabProps> = ({
             onClick={() => window.print()}
           >
             <Printer size={17} />
-            <span>พิมพ์ใบสรุป</span>
+            <span>พิมพ์ใบสรุป 1 หน้า</span>
           </button>
           <button
             type="button"
-            disabled={savingToDb}
+            disabled={savingPlan}
             className="btn btn-emerald"
             onClick={onSaveToAccount}
           >
             <BookmarkCheck size={18} />
             <span>
-              {savingToDb
-                ? 'กำลังบันทึก...'
+              {savingPlan
+                ? 'กำลังเข้ารหัสและบันทึก...'
                 : userDisplayName
-                ? 'บันทึกแผนของฉันลงบัญชี'
-                : 'สมัครสมาชิกเพื่อบันทึกแผน'}
+                ? 'บันทึกแผนลงบัญชีของฉัน'
+                : 'สมัครสมาชิกเพื่อบันทึกแผนนี้'}
             </span>
           </button>
         </div>
       </div>
 
-      {/* Printable Cheat Sheet Card */}
-      <div className="surface-card" style={{ padding: 36, display: 'flex', flexDirection: 'column', gap: 26 }}>
-        {/* Summary Banner */}
+      {/* Printable 1-Page Executive Sheet */}
+      <div className="surface-card" style={{ padding: 34, display: 'flex', flexDirection: 'column', gap: 24 }}>
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            paddingBottom: 14,
+            borderBottom: '2px solid var(--royal-blue)',
+            flexWrap: 'wrap',
+            gap: 10,
+          }}
+        >
+          <div>
+            <div style={{ fontSize: '0.84rem', fontWeight: 700, color: 'var(--royal-blue)' }}>
+              LIFE//SHIFT • คู่มือตั้งค่าส่วนบุคคลสำหรับสมาชิก กบข.
+            </div>
+            <div style={{ fontSize: '1.22rem', fontWeight: 700, color: 'var(--charcoal)' }}>
+              {userDisplayName ? `แผนการเงินของคุณ ${userDisplayName}` : 'ใบสรุปแผนการออมและการลงทุนส่วนบุคคล'}
+            </div>
+          </div>
+          <div style={{ fontSize: '0.9rem', color: 'var(--text-secondary)' }}>
+            อายุปัจจุบัน {input.currentAge} ปี • ระยะเวลาสะสมถึงเกษียณ {result.yearsToRetire} ปี
+          </div>
+        </div>
+
+        {/* Summary KPI Strip */}
         <div
           style={{
             display: 'grid',
             gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
-            gap: 18,
-            padding: 24,
-            borderRadius: 18,
-            background: 'var(--navy)',
+            gap: 16,
+            padding: 22,
+            borderRadius: 16,
+            background: 'linear-gradient(135deg, var(--royal-blue-dark) 0%, var(--royal-blue) 100%)',
+            borderBottom: '4px solid var(--amber-gold)',
             color: 'var(--white)',
           }}
         >
           <div>
-            <div style={{ fontSize: 14, color: 'rgba(234, 240, 246, 0.8)' }}>
-              เงินใช้รายเดือนเมื่อเกษียณ (ค่าเงินวันนี้)
+            <div style={{ fontSize: '0.86rem', color: 'rgba(255, 255, 255, 0.85)' }}>
+              เงินใช้รายเดือนหลังเกษียณ (มูลค่าปัจจุบัน)
             </div>
-            <div className="tabular-nums" style={{ fontSize: 32, fontWeight: 700, marginTop: 4 }}>
-              {formatTHB(result.totalProjectedMonthlyTodayValue)} บ.
+            <div className="tabular-nums" style={{ fontSize: '1.85rem', fontWeight: 700, marginTop: 4 }}>
+              {formatTHB(result.totalProjectedMonthlyTodayValue)} บ./ด.
             </div>
           </div>
 
           <div>
-            <div style={{ fontSize: 14, color: 'rgba(234, 240, 246, 0.8)' }}>
+            <div style={{ fontSize: '0.86rem', color: 'rgba(255, 255, 255, 0.85)' }}>
               เงินก้อน กบข. คาดการณ์ ณ อายุ 60 ปี
             </div>
-            <div className="tabular-nums" style={{ fontSize: 32, fontWeight: 700, marginTop: 4, color: '#A7F3D0' }}>
+            <div className="tabular-nums" style={{ fontSize: '1.85rem', fontWeight: 700, marginTop: 4, color: '#A7F3D0' }}>
               {formatCompactTHB(result.totalProjectedFund)}
             </div>
           </div>
 
           <div>
-            <div style={{ fontSize: 14, color: 'rgba(234, 240, 246, 0.8)' }}>
-              ต้นทุนออมเพิ่มสุทธิหลังลดหย่อนภาษี
+            <div style={{ fontSize: '0.86rem', color: 'rgba(255, 255, 255, 0.85)' }}>
+              ต้นทุนออมเพิ่มสุทธิหลังหักภาษี
             </div>
-            <div className="tabular-nums" style={{ fontSize: 32, fontWeight: 700, marginTop: 4, color: 'var(--soft-gold)' }}>
+            <div className="tabular-nums" style={{ fontSize: '1.85rem', fontWeight: 700, marginTop: 4, color: '#FFE08A' }}>
               วันละ {formatTHB(dailyNetCost)} บ.
             </div>
           </div>
         </div>
 
-        {/* 3 Actionable Steps */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+        {/* 3 Step-by-Step Instructions */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           <div className="cheatsheet-step">
             <div className="cheatsheet-num">1</div>
             <div style={{ flex: 1 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 18, fontWeight: 700, color: 'var(--navy)', marginBottom: 4 }}>
-                <Smartphone size={19} color="#527DA5" />
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 8,
+                  fontSize: '1.08rem',
+                  fontWeight: 700,
+                  color: 'var(--royal-blue)',
+                  marginBottom: 4,
+                }}
+              >
+                <Smartphone size={19} />
                 <span>เปิดแอป My GPF → เมนู “เปลี่ยนแปลงอัตราเงินออมเพิ่ม”</span>
               </div>
-              <p style={{ margin: 0, fontSize: 16.5, color: 'var(--text-primary)' }}>
+              <p style={{ margin: 0, fontSize: '1rem', color: 'var(--text-primary)' }}>
                 ตั้งค่าอัตราเงินออมเพิ่มเป็น{' '}
                 <strong
                   className="tabular-nums"
                   style={{
-                    fontSize: 20,
+                    fontSize: '1.15rem',
                     color: 'var(--emerald-dark)',
                     background: 'var(--emerald-bg)',
                     padding: '2px 10px',
@@ -182,7 +216,7 @@ export const CheatSheetTab: React.FC<CheatSheetTabProps> = ({
                 >
                   {input.extraSavingsPct}%
                 </strong>{' '}
-                (เมื่อรวมกับเงินสะสมตามกฎหมาย 3% จะเป็นสะสมรวม <strong>{totalMemberPct}%</strong> ของเงินเดือน)
+                (รวมกับเงินสะสมตามกฎหมาย 3% เป็นสะสมรวม <strong>{totalMemberPct}%</strong> ของเงินเดือน)
               </p>
             </div>
           </div>
@@ -190,24 +224,35 @@ export const CheatSheetTab: React.FC<CheatSheetTabProps> = ({
           <div className="cheatsheet-step">
             <div className="cheatsheet-num">2</div>
             <div style={{ flex: 1 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 18, fontWeight: 700, color: 'var(--navy)', marginBottom: 4 }}>
-                <Sliders size={19} color="#527DA5" />
-                <span>เมนู “เปลี่ยนแผนการลงทุน”</span>
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 8,
+                  fontSize: '1.08rem',
+                  fontWeight: 700,
+                  color: 'var(--royal-blue)',
+                  marginBottom: 4,
+                }}
+              >
+                <Sliders size={19} />
+                <span>เข้าเมนู “เปลี่ยนแผนการลงทุน”</span>
               </div>
-              <p style={{ margin: 0, fontSize: 16.5, color: 'var(--text-primary)' }}>
+              <p style={{ margin: 0, fontSize: '1rem', color: 'var(--text-primary)' }}>
                 เลือกแผนการลงทุน{' '}
                 <strong
                   style={{
-                    fontSize: 19,
-                    color: 'var(--navy)',
-                    background: 'var(--ice-gray)',
+                    fontSize: '1.1rem',
+                    color: 'var(--royal-blue)',
+                    background: 'var(--white)',
+                    border: '1px solid var(--border-strong)',
                     padding: '2px 12px',
                     borderRadius: 8,
                   }}
                 >
                   {plan.nameTh}
                 </strong>{' '}
-                — {plan.suitableForTh}
+                ({plan.suitableForTh})
               </p>
             </div>
           </div>
@@ -215,20 +260,30 @@ export const CheatSheetTab: React.FC<CheatSheetTabProps> = ({
           <div className="cheatsheet-step">
             <div className="cheatsheet-num">3</div>
             <div style={{ flex: 1 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 18, fontWeight: 700, color: 'var(--navy)', marginBottom: 4 }}>
-                <BellRing size={19} color="#C6A66B" />
-                <span>ตั้งแจ้งเตือนออมเพิ่มอัตโนมัติในรอบปรับเงินเดือน (เมษายน / ตุลาคม)</span>
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 8,
+                  fontSize: '1.08rem',
+                  fontWeight: 700,
+                  color: 'var(--royal-blue)',
+                  marginBottom: 4,
+                }}
+              >
+                <BellRing size={19} color="#D49200" />
+                <span>ตั้งแจ้งเตือนปรับอัตราออมเพิ่มทุกเดือน เมษายน และ ตุลาคม</span>
               </div>
-              <p style={{ margin: 0, fontSize: 16.5, color: 'var(--text-primary)' }}>
-                ทุกครั้งที่ได้รับการเลื่อนเงินเดือนในเดือน<strong>เมษายน</strong>และ<strong>ตุลาคม</strong> แนะนำขยับอัตราออมเพิ่มอีกปีละ{' '}
-                <strong>1%–2%</strong> เพื่อให้เงินเกษียณโตก้าวกระโดดโดยที่เงินรับสุทธิในมือไม่ลดลงจากเดิม
+              <p style={{ margin: 0, fontSize: '1rem', color: 'var(--text-primary)' }}>
+                ในรอบปรับเลื่อนเงินเดือนข้าราชการ แนะนำแบ่งส่วนที่เงินเดือนปรับขึ้นไปขยับอัตราออมเพิ่มอีกปีละ{' '}
+                <strong>1%–2%</strong> เพื่อเร่งเงินสะสมทบต้นโดยไม่ลดเงินใช้จ่ายสุทธิในชีวิตประจำวัน
               </p>
             </div>
           </div>
         </div>
 
-        <div style={{ fontSize: 13.5, color: 'var(--text-muted)', borderTop: '1px solid var(--border)', paddingTop: 14 }}>
-          หมายเหตุ: ใบสรุปนี้คำนวณเพื่อช่วยวางแผนการเงินส่วนบุคคลสำหรับสมาชิก กบข. (ทีมหมวกฟาง • GPF024A) ผลตอบแทนในอนาคตเป็นการประมาณการตามสมมติฐานและไม่ได้เชื่อมต่อคำสั่งทำรายการจริงในแอป My GPF
+        <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)', borderTop: '1px solid var(--border)', paddingTop: 12 }}>
+          หมายเหตุความโปร่งใส: เอกสารนี้ประมวลผลจากข้อมูลที่คุณกำหนดเพื่อใช้ประกอบการตัดสินใจวางแผนการเงินส่วนบุคคล ระบบไม่เชื่อมต่อทำธุรกรรมแทนสมาชิกในแอปพลิเคชัน My GPF
         </div>
       </div>
     </div>

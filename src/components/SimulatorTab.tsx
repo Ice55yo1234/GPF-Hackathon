@@ -5,6 +5,7 @@ import {
   TrendingUp,
   ArrowRight,
   Check,
+  BookmarkCheck,
 } from 'lucide-react';
 import { INVESTMENT_PLANS, getPlanById } from '../data/gpfConstants';
 import {
@@ -16,6 +17,7 @@ import type { FinancialInput, InvestmentPlanId } from '../types/lifeshift';
 import { ComparisonAreaChart } from './ComparisonAreaChart';
 
 interface SimulatorTabProps {
+  isLoggedIn: boolean;
   baseZeroExtraInput: FinancialInput;
   currentSimInput: FinancialInput;
   selectedPlanId: InvestmentPlanId;
@@ -29,16 +31,19 @@ interface SimulatorTabProps {
     monthlyGoal?: number;
   }) => void;
   onSelectPlan: (planId: InvestmentPlanId) => void;
+  onSavePlan: () => void;
   onGoToCheatSheet: () => void;
 }
 
 export const SimulatorTab: React.FC<SimulatorTabProps> = ({
+  isLoggedIn,
   baseZeroExtraInput,
   currentSimInput,
   selectedPlanId,
   salaryRaiseBoosterOn,
   onUpdateSimulator,
   onSelectPlan,
+  onSavePlan,
   onGoToCheatSheet,
 }) => {
   const baselineResult = useMemo(
@@ -79,16 +84,34 @@ export const SimulatorTab: React.FC<SimulatorTabProps> = ({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 32 }}>
-      {/* Top 2-Column Simulator (40% Controls / 60% Visual Outcome) */}
+      <div className="screen-header" style={{ marginBottom: -8 }}>
+        <div>
+          <h2 className="screen-title">จำลองอนาคต & เลือกแผน</h2>
+          <p className="screen-subtitle">
+            วางแผนอัตราเงินออมเพิ่มควบคู่เงินบำนาญราชการ และเลือกแผนการลงทุนที่สอดคล้องกับระยะเวลาเกษียณของคุณ
+          </p>
+        </div>
+
+        <button
+          type="button"
+          className="btn btn-outline"
+          onClick={onSavePlan}
+        >
+          <BookmarkCheck size={17} />
+          <span>{isLoggedIn ? 'บันทึกแผนลงบัญชีของฉัน' : 'สมัครสมาชิกเพื่อบันทึกแผนนี้'}</span>
+        </button>
+      </div>
+
+      {/* 2-Column Layout (Controls / Visual Outcome) */}
       <div className="simulator-grid">
-        {/* Left 40%: Clean Controls */}
-        <div className="surface-card" style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+        {/* Left: Controls */}
+        <div className="surface-card" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
           <div>
-            <h1 style={{ margin: 0, fontSize: 23, color: 'var(--navy)' }}>
-              ปรับแผนการออมและสวัสดิการ
-            </h1>
-            <p style={{ margin: '4px 0 0', fontSize: 15, color: 'var(--text-secondary)' }}>
-              กติกา กบข. จริง: สะสมพื้นฐาน 3% + รัฐสมทบ 3%{' '}
+            <h3 style={{ margin: 0, fontSize: '1.18rem', color: 'var(--royal-blue)' }}>
+              กำหนดสัดส่วนการออมและสิทธิสวัสดิการ
+            </h3>
+            <p style={{ margin: '4px 0 0', fontSize: '0.92rem', color: 'var(--text-secondary)' }}>
+              โครงสร้างเงิน กบข.: สมาชิกสะสม 3% + รัฐสมทบ 3%{' '}
               {currentSimInput.includeCompensation2Pct ? '+ เงินชดเชย 2%' : ''}
             </p>
           </div>
@@ -96,7 +119,7 @@ export const SimulatorTab: React.FC<SimulatorTabProps> = ({
           {/* Extra Savings Slider 0% - 27% */}
           <div>
             <div className="input-label-row">
-              <span className="input-label">อัตราออมเพิ่ม กบข. (สูงสุด 27%)</span>
+              <span className="input-label">อัตราออมเพิ่ม กบข. (0%–27%)</span>
               <span className="input-value-pill tabular-nums" style={{ color: 'var(--emerald-dark)' }}>
                 +{currentSimInput.extraSavingsPct}% (รวม {totalMemberPct}%)
               </span>
@@ -112,9 +135,9 @@ export const SimulatorTab: React.FC<SimulatorTabProps> = ({
                 onUpdateSimulator({ extraSavingsPct: Number(e.target.value) })
               }
             />
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 14, color: 'var(--text-muted)', marginTop: 6 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.86rem', color: 'var(--text-muted)', marginTop: 6 }}>
               <span>ออมเพิ่ม {formatTHB((currentSimInput.currentSalary * currentSimInput.extraSavingsPct) / 100)} บ./เดือน</span>
-              <span>ประหยัดภาษี ~{formatTHB(simResult.taxImpact.estimatedAnnualTaxSaved)} บ./ปี</span>
+              <span>ลดหย่อนภาษีได้ ~{formatTHB(simResult.taxImpact.estimatedAnnualTaxSaved)} บ./ปี</span>
             </div>
           </div>
 
@@ -126,32 +149,32 @@ export const SimulatorTab: React.FC<SimulatorTabProps> = ({
             style={{
               width: '100%',
               justifyContent: 'space-between',
-              background: salaryRaiseBoosterOn ? 'var(--emerald-bg)' : 'var(--off-white)',
-              borderColor: salaryRaiseBoosterOn ? 'var(--emerald)' : 'var(--border-strong)',
-              color: salaryRaiseBoosterOn ? 'var(--emerald-dark)' : 'var(--navy)',
-              padding: '13px 16px',
+              background: salaryRaiseBoosterOn ? 'var(--emerald-bg)' : 'var(--amber-gold-bg)',
+              borderColor: salaryRaiseBoosterOn ? 'var(--emerald)' : 'var(--amber-gold-border)',
+              color: salaryRaiseBoosterOn ? 'var(--emerald-dark)' : '#7A5200',
+              padding: '12px 16px',
             }}
           >
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-              <Sparkles size={18} color={salaryRaiseBoosterOn ? '#059669' : '#C6A66B'} />
-              <span>รอบเงินเดือนขึ้น เม.ย./ต.ค. (+2%)</span>
+              <Sparkles size={18} color={salaryRaiseBoosterOn ? '#059669' : '#D49200'} />
+              <span>ออมเพิ่มรอบเงินเดือนขึ้น เม.ย./ต.ค. (+2%)</span>
             </span>
-            <span style={{ fontSize: 13.5, fontWeight: 700 }}>
-              {salaryRaiseBoosterOn ? 'เปิดใช้งานแล้ว' : 'กดเพื่อเร่งออม'}
+            <span style={{ fontSize: '0.84rem', fontWeight: 700 }}>
+              {salaryRaiseBoosterOn ? 'เปิดใช้งานแล้ว' : 'กดเพื่อเพิ่มอัตรา'}
             </span>
           </button>
 
           {/* Toggle 1: Civil Servant Pension */}
           <div className="control-row">
             <div>
-              <div style={{ fontWeight: 600, color: 'var(--navy)', fontSize: 15.5 }}>
-                รวมเงินบำนาญราชการ (กรมบัญชีกลาง)
+              <div style={{ fontWeight: 600, color: 'var(--charcoal)', fontSize: '0.95rem' }}>
+                รวมประมาณการเงินบำนาญราชการ (กรมบัญชีกลาง)
               </div>
-              <div style={{ fontSize: 13.5, color: 'var(--text-secondary)' }}>
-                คาดการณ์ ~{formatTHB(simResult.estimatedGovPensionTodayValue)} บาท/เดือนในค่าเงินวันนี้
+              <div style={{ fontSize: '0.84rem', color: 'var(--text-secondary)' }}>
+                ประมาณการในมูลค่าปัจจุบัน {formatTHB(simResult.estimatedGovPensionTodayValue)} บาท/เดือน
               </div>
             </div>
-            <label className="switch" aria-label="รวมเงินบำนาญราชการ (กรมบัญชีกลาง)">
+            <label className="switch" aria-label="รวมประมาณการเงินบำนาญราชการ (กรมบัญชีกลาง)">
               <input
                 type="checkbox"
                 checked={currentSimInput.includeGovPensionEstimate}
@@ -167,19 +190,25 @@ export const SimulatorTab: React.FC<SimulatorTabProps> = ({
           <div
             className="control-row"
             style={{
-              background: currentSimInput.crisisStressTest ? 'var(--danger-bg)' : 'var(--off-white)',
+              background: currentSimInput.crisisStressTest ? 'var(--danger-bg)' : 'var(--ice-gray)',
               borderColor: currentSimInput.crisisStressTest ? 'var(--danger-border)' : 'var(--border)',
             }}
           >
             <div>
-              <div style={{ fontWeight: 600, color: currentSimInput.crisisStressTest ? 'var(--danger)' : 'var(--navy)', fontSize: 15.5 }}>
-                จำลองวิกฤตตลาดตก -20%
+              <div
+                style={{
+                  fontWeight: 600,
+                  color: currentSimInput.crisisStressTest ? 'var(--danger)' : 'var(--charcoal)',
+                  fontSize: '0.95rem',
+                }}
+              >
+                ทดสอบวิกฤตตลาดตก -20%
               </div>
-              <div style={{ fontSize: 13.5, color: 'var(--text-secondary)' }}>
-                ทดสอบแรงกระแทกก่อนเกษียณของ{currentPlan.shortNameTh}
+              <div style={{ fontSize: '0.84rem', color: 'var(--text-secondary)' }}>
+                ประเมินความผันผวนก่อนเกษียณของ{currentPlan.shortNameTh}
               </div>
             </div>
-            <label className="switch" aria-label="จำลองวิกฤตตลาดตก -20%">
+            <label className="switch" aria-label="ทดสอบวิกฤตตลาดตก -20%">
               <input
                 type="checkbox"
                 checked={currentSimInput.crisisStressTest}
@@ -191,13 +220,13 @@ export const SimulatorTab: React.FC<SimulatorTabProps> = ({
             </label>
           </div>
 
-          {/* Optional 2% Gov Compensation + Target Monthly Income */}
+          {/* Target Monthly Income & Optional 2% Compensation */}
           <div style={{ paddingTop: 12, borderTop: '1px solid var(--border)' }}>
             <div className="input-label-row" style={{ marginBottom: 4 }}>
-              <span style={{ fontSize: 15, fontWeight: 600, color: 'var(--navy)' }}>
+              <span style={{ fontSize: '0.94rem', fontWeight: 600, color: 'var(--charcoal)' }}>
                 เป้าหมายเงินใช้รายเดือนหลังเกษียณ
               </span>
-              <strong className="tabular-nums" style={{ color: 'var(--navy)' }}>
+              <strong className="tabular-nums" style={{ color: 'var(--royal-blue)' }}>
                 {formatTHB(currentSimInput.monthlyGoal)} บาท
               </strong>
             </div>
@@ -205,7 +234,7 @@ export const SimulatorTab: React.FC<SimulatorTabProps> = ({
               type="range"
               className="clean-slider"
               min={15000}
-              max={80000}
+              max={90000}
               step={1000}
               value={currentSimInput.monthlyGoal}
               onChange={(e) =>
@@ -219,7 +248,7 @@ export const SimulatorTab: React.FC<SimulatorTabProps> = ({
                 alignItems: 'center',
                 gap: 8,
                 marginTop: 12,
-                fontSize: 14.5,
+                fontSize: '0.88rem',
                 color: 'var(--text-secondary)',
                 cursor: 'pointer',
               }}
@@ -236,51 +265,51 @@ export const SimulatorTab: React.FC<SimulatorTabProps> = ({
           </div>
         </div>
 
-        {/* Right 60%: Visual Outcome (ONLY 2 Hero Numbers + 1 Clean Area Chart) */}
-        <div className="surface-card" style={{ display: 'flex', flexDirection: 'column', gap: 26 }}>
+        {/* Right: 2 Large Hero Numbers + 1 Clean Comparison Chart */}
+        <div className="surface-card" style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
           <div
             style={{
               display: 'grid',
               gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
               gap: 20,
-              paddingBottom: 22,
+              paddingBottom: 20,
               borderBottom: '1px solid var(--border)',
             }}
           >
-            {/* Hero 1: Monthly Retirement Income in Today's Value */}
             <div>
-              <div style={{ fontSize: 15, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 6 }}>
-                เงินใช้รายเดือนหลังเกษียณในค่าเงินวันนี้
+              <div style={{ fontSize: '0.94rem', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 6 }}>
+                เงินใช้รายเดือนหลังเกษียณในมูลค่าปัจจุบัน
               </div>
-              <div className="hero-number-lg tabular-nums" style={{ color: 'var(--navy)' }}>
-                {formatTHB(simResult.totalProjectedMonthlyTodayValue)} <span style={{ fontSize: 22, fontWeight: 600 }}>บ./ด.</span>
+              <div className="hero-number-lg tabular-nums" style={{ color: 'var(--royal-blue)' }}>
+                {formatTHB(simResult.totalProjectedMonthlyTodayValue)}{' '}
+                <span style={{ fontSize: '1.25rem', fontWeight: 600 }}>บ./ด.</span>
               </div>
-              <div style={{ marginTop: 10, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <div style={{ marginTop: 10 }}>
                 {monthlyGainVsBaseline >= 0 ? (
                   <span className="gain-pill tabular-nums">
                     <TrendingUp size={15} />
-                    +{formatTHB(monthlyGainVsBaseline)} บาท/เดือน จากเส้นทางเดิม
+                    +{formatTHB(monthlyGainVsBaseline)} บาท/เดือน จากสะสมพื้นฐานเดิม
                   </span>
                 ) : (
                   <span className="gold-pill tabular-nums">
-                    {formatTHB(monthlyGainVsBaseline)} บาท/เดือน จากวิกฤตจำลอง
+                    {formatTHB(monthlyGainVsBaseline)} บาท/เดือน จากภาวะตลาดตก
                   </span>
                 )}
               </div>
             </div>
 
-            {/* Hero 2: Target Goal */}
             <div>
-              <div style={{ fontSize: 15, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 6 }}>
+              <div style={{ fontSize: '0.94rem', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 6 }}>
                 เป้าหมายที่ตั้งไว้
               </div>
-              <div className="hero-number-lg tabular-nums" style={{ color: 'var(--muted-blue)' }}>
-                {formatTHB(currentSimInput.monthlyGoal)} <span style={{ fontSize: 22, fontWeight: 600 }}>บ./ด.</span>
+              <div className="hero-number-lg tabular-nums" style={{ color: 'var(--charcoal)' }}>
+                {formatTHB(currentSimInput.monthlyGoal)}{' '}
+                <span style={{ fontSize: '1.25rem', fontWeight: 600 }}>บ./ด.</span>
               </div>
               <div style={{ marginTop: 10 }}>
                 {goalDiff >= 0 ? (
                   <span className="gain-pill tabular-nums">
-                    เพียงพอและมีเงินสำรองเกิน +{formatTHB(goalDiff)} บาท/เดือน
+                    บรรลุเป้าหมาย (+{formatTHB(goalDiff)} บาท/เดือน)
                   </span>
                 ) : (
                   <span className="gold-pill tabular-nums">
@@ -291,7 +320,6 @@ export const SimulatorTab: React.FC<SimulatorTabProps> = ({
             </div>
           </div>
 
-          {/* 1 Clean Comparison Area Chart */}
           <ComparisonAreaChart
             baselineTimeline={baselineResult.timeline}
             simulatedTimeline={simResult.timeline}
@@ -299,21 +327,30 @@ export const SimulatorTab: React.FC<SimulatorTabProps> = ({
         </div>
       </div>
 
-      {/* 4 Spacious Investment Plan Cards */}
-      <div>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', marginBottom: 18, flexWrap: 'wrap', gap: 12 }}>
+      {/* 4 Investment Plan Cards Section */}
+      <section id="esg-plans-section">
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'flex-end',
+            marginBottom: 18,
+            flexWrap: 'wrap',
+            gap: 12,
+          }}
+        >
           <div>
-            <h2 style={{ margin: 0, fontSize: 22, color: 'var(--navy)' }}>
-              เลือกแผนการลงทุน กบข. ที่เหมาะกับจังหวะชีวิตของคุณ
-            </h2>
-            <p style={{ margin: '4px 0 0', fontSize: 15.5, color: 'var(--text-secondary)' }}>
-              คลิกเลือกแผนเพื่อปรับเส้นกราฟด้านบนและนำไปสร้างโพยตั้งค่าแอป My GPF ทันที
+            <h3 style={{ margin: 0, fontSize: '1.35rem', color: 'var(--charcoal)' }}>
+              เลือกแผนการลงทุน กบข. เพื่อความมั่นคงและยั่งยืน
+            </h3>
+            <p style={{ margin: '4px 0 0', fontSize: '0.96rem', color: 'var(--text-secondary)' }}>
+              คลิกเลือกแผนเพื่อคำนวณผลลัพธ์ใหม่และนำไปสร้างโพยตั้งค่าแอปพลิเคชัน My GPF ของคุณ
             </p>
           </div>
 
           <button
             type="button"
-            className="btn btn-navy"
+            className="btn btn-royal"
             onClick={onGoToCheatSheet}
           >
             <span>ไปดูโพยตั้งค่า My GPF</span>
@@ -331,22 +368,30 @@ export const SimulatorTab: React.FC<SimulatorTabProps> = ({
                 className={`plan-card ${isSelected ? 'selected' : ''}`}
               >
                 <div style={{ flex: 1 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 6 }}>
-                    <span style={{ fontSize: 19, fontWeight: 700, color: 'var(--navy)' }}>
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 10,
+                      flexWrap: 'wrap',
+                      marginBottom: 6,
+                    }}
+                  >
+                    <span style={{ fontSize: '1.15rem', fontWeight: 700, color: 'var(--royal-blue)' }}>
                       {plan.nameTh}
                     </span>
                     <span
                       className="tabular-nums"
                       style={{
-                        fontSize: 14,
+                        fontSize: '0.84rem',
                         fontWeight: 700,
-                        padding: '2px 10px',
+                        padding: '3px 10px',
                         borderRadius: 999,
                         background: 'var(--ice-gray)',
-                        color: 'var(--navy)',
+                        color: 'var(--charcoal)',
                       }}
                     >
-                      เฉลี่ยสมมติ {(plan.annualReturnRate * 100).toFixed(1)}%/ปี
+                      ผลตอบแทนคาดการณ์ {(plan.annualReturnRate * 100).toFixed(1)}%/ปี
                     </span>
                     {plan.isEsgSustainable && (
                       <span className="esg-pill">
@@ -356,14 +401,14 @@ export const SimulatorTab: React.FC<SimulatorTabProps> = ({
                     )}
                   </div>
 
-                  <p style={{ margin: '0 0 8px', fontSize: 15.5, color: 'var(--text-secondary)' }}>
+                  <p style={{ margin: '0 0 8px', fontSize: '0.94rem', color: 'var(--text-secondary)' }}>
                     <strong>เหมาะกับใคร:</strong> {plan.suitableForTh}
                   </p>
 
                   {row && (
-                    <div style={{ fontSize: 14.5, color: 'var(--text-muted)' }}>
-                      คาดการณ์เงินใช้หลังเกษียณ:{' '}
-                      <strong className="tabular-nums" style={{ color: 'var(--navy)' }}>
+                    <div style={{ fontSize: '0.9rem', color: 'var(--text-muted)' }}>
+                      เงินใช้รายเดือนหลังเกษียณ:{' '}
+                      <strong className="tabular-nums" style={{ color: 'var(--charcoal)' }}>
                         {formatTHB(row.totalProjectedMonthlyTodayValue)} บาท/เดือน
                       </strong>
                     </div>
@@ -377,13 +422,13 @@ export const SimulatorTab: React.FC<SimulatorTabProps> = ({
                   style={{ flexShrink: 0 }}
                 >
                   {isSelected && <Check size={17} />}
-                  <span>{isSelected ? 'แผนที่เลือกอยู่' : 'เลือกแผนนี้'}</span>
+                  <span>{isSelected ? 'เลือกแผนนี้แล้ว' : 'เลือกแผนนี้'}</span>
                 </button>
               </div>
             );
           })}
         </div>
-      </div>
+      </section>
     </div>
   );
 };

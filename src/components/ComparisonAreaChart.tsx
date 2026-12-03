@@ -67,16 +67,16 @@ export const ComparisonAreaChart: React.FC<ComparisonAreaChartProps> = ({
           gap: 12,
           flexWrap: 'wrap',
           marginBottom: 10,
-          fontSize: 15,
+          fontSize: '0.94rem',
           color: 'var(--text-secondary)',
         }}
       >
         <div>
-          ณ อายุ <strong>{activeSim.age} ปี</strong>: แผนใหม่{' '}
-          <strong className="tabular-nums" style={{ color: 'var(--navy)' }}>
+          ณ อายุ <strong>{activeSim.age} ปี</strong>: แผนที่เลือก{' '}
+          <strong className="tabular-nums" style={{ color: 'var(--royal-blue)' }}>
             {formatCompactTHB(activeSim.totalFund)}
           </strong>{' '}
-          (เส้นทางเดิม {formatCompactTHB(activeBase.totalFund)})
+          (สะสมพื้นฐานเดิม {formatCompactTHB(activeBase.totalFund)})
         </div>
         {delta !== 0 && (
           <span
@@ -96,16 +96,16 @@ export const ComparisonAreaChart: React.FC<ComparisonAreaChartProps> = ({
         viewBox={`0 0 ${width} ${height}`}
         style={{ width: '100%', height: 'auto', display: 'block' }}
         role="img"
-        aria-label="กราฟเปรียบเทียบเงินก้อน กบข. ระหว่างเส้นทางเดิมกับแผนใหม่"
+        aria-label="กราฟเปรียบเทียบเงินก้อน กบข. ระหว่างสะสมพื้นฐานเดิมกับแผนที่เลือก"
       >
         <defs>
           <linearGradient id="emeraldAreaGrad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#10B981" stopOpacity="0.28" />
-            <stop offset="100%" stopColor="#10B981" stopOpacity="0.02" />
+            <stop offset="0%" stopColor="#059669" stopOpacity="0.26" />
+            <stop offset="100%" stopColor="#059669" stopOpacity="0.02" />
           </linearGradient>
-          <linearGradient id="navyAreaGrad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#193653" stopOpacity="0.14" />
-            <stop offset="100%" stopColor="#193653" stopOpacity="0.02" />
+          <linearGradient id="royalAreaGrad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#0B4F9F" stopOpacity="0.14" />
+            <stop offset="100%" stopColor="#0B4F9F" stopOpacity="0.02" />
           </linearGradient>
         </defs>
 
@@ -119,8 +119,8 @@ export const ComparisonAreaChart: React.FC<ComparisonAreaChartProps> = ({
               : '0';
           return (
             <g key={i}>
-              <line x1={pad.left} y1={y} x2={width - pad.right} y2={y} stroke="#E8EEF4" strokeWidth={1} />
-              <text x={pad.left - 10} y={y + 4} textAnchor="end" fontSize="11.5" fill="#6C8196">
+              <line x1={pad.left} y1={y} x2={width - pad.right} y2={y} stroke="#E4ECF4" strokeWidth={1} />
+              <text x={pad.left - 10} y={y + 4} textAnchor="end" fontSize="11.5" fill="#687B90">
                 {label}
               </text>
             </g>
@@ -128,19 +128,19 @@ export const ComparisonAreaChart: React.FC<ComparisonAreaChartProps> = ({
         })}
 
         <path d={buildArea(simulatedTimeline)} fill="url(#emeraldAreaGrad)" />
-        <path d={buildArea(baselineTimeline)} fill="url(#navyAreaGrad)" />
+        <path d={buildArea(baselineTimeline)} fill="url(#royalAreaGrad)" />
 
         <path
           d={`M ${buildLine(baselineTimeline)}`}
           fill="none"
-          stroke="#527DA5"
+          stroke="#0B4F9F"
           strokeWidth={2.2}
           strokeDasharray="6 4"
         />
         <path
           d={`M ${buildLine(simulatedTimeline)}`}
           fill="none"
-          stroke="#10B981"
+          stroke="#059669"
           strokeWidth={3}
         />
 
@@ -154,7 +154,7 @@ export const ComparisonAreaChart: React.FC<ComparisonAreaChartProps> = ({
               y={height - 10}
               textAnchor="middle"
               fontSize="12"
-              fill="#475D73"
+              fill="#435468"
             >
               อายุ {p.age}
             </text>
@@ -174,7 +174,7 @@ export const ComparisonAreaChart: React.FC<ComparisonAreaChartProps> = ({
                     y1={pad.top}
                     x2={x}
                     y2={pad.top + plotH}
-                    stroke="#193653"
+                    stroke="#0B4F9F"
                     strokeOpacity={0.35}
                     strokeWidth={1.2}
                   />
@@ -182,7 +182,7 @@ export const ComparisonAreaChart: React.FC<ComparisonAreaChartProps> = ({
                     cx={x}
                     cy={yForValue(basePt.totalFund)}
                     r={5}
-                    fill="#527DA5"
+                    fill="#0B4F9F"
                     stroke="#ffffff"
                     strokeWidth={2}
                   />
@@ -190,7 +190,7 @@ export const ComparisonAreaChart: React.FC<ComparisonAreaChartProps> = ({
                     cx={x}
                     cy={yForValue(p.totalFund)}
                     r={6}
-                    fill="#10B981"
+                    fill="#059669"
                     stroke="#ffffff"
                     strokeWidth={2}
                   />
@@ -211,14 +211,14 @@ export const ComparisonAreaChart: React.FC<ComparisonAreaChartProps> = ({
         })}
       </svg>
 
-      <div style={{ display: 'flex', gap: 20, marginTop: 10, fontSize: 14, color: 'var(--text-secondary)' }}>
+      <div style={{ display: 'flex', gap: 22, marginTop: 10, fontSize: '0.9rem', color: 'var(--text-secondary)' }}>
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
-          <span style={{ width: 12, height: 12, borderRadius: 4, background: '#10B981', display: 'inline-block' }} />
-          แผนใหม่ที่เลือก
+          <span style={{ width: 12, height: 12, borderRadius: 4, background: '#059669', display: 'inline-block' }} />
+          แผนส่วนตัวของคุณ
         </span>
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
-          <span style={{ width: 12, height: 4, borderRadius: 2, background: '#527DA5', display: 'inline-block' }} />
-          เส้นทางเดิม (ไม่ออมเพิ่ม)
+          <span style={{ width: 14, height: 4, borderRadius: 2, background: '#0B4F9F', display: 'inline-block' }} />
+          สะสมพื้นฐาน 3% เดิม
         </span>
       </div>
     </div>

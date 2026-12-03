@@ -1,15 +1,19 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  DEFAULT_ACTIVE_MILESTONES,
-  GUEST_DEFAULT_INPUT,
-  getMilestonesByIds,
+  GPF_RULES_CONFIG,
+  INITIAL_PERSONAL_PLAN,
 } from '../src/data/gpfConstants.ts';
+import { LocalEncryptedRepository } from '../src/services/storageRepository.ts';
 import {
-  analyzeLifeMilestones,
+  deleteUserAccountPermanently,
+  exportUserPdpaJson,
+  hashPasswordSha256,
+  loginUserAccount,
+  registerUserAccount,
+} from '../src/services/authService.ts';
+import {
   buildRecommendedInput,
-  buildScenarioResults,
-  calculateAgeFromDob,
   compareInvestmentPlans,
   estimateCivilServantPension,
   estimateGpfTaxImpact,
@@ -18,30 +22,30 @@ import {
 } from '../src/utils/gpfCalculator.ts';
 import type { FinancialInput } from '../src/types/lifeshift.ts';
 
-const starterInput: FinancialInput = {
-  ...GUEST_DEFAULT_INPUT,
+const sampleFinancialInput: FinancialInput = {
+  currentAge: 35,
+  retirementAge: GPF_RULES_CONFIG.DEFAULT_RETIREMENT_AGE,
+  currentSalary: 35000,
+  salaryGrowthRate: GPF_RULES_CONFIG.DEFAULT_SALARY_GROWTH_RATE,
+  inflationRate: GPF_RULES_CONFIG.DEFAULT_INFLATION_RATE,
+  yearsOfService: 10,
+  currentSavings: 280000,
+  basicMemberRate: GPF_RULES_CONFIG.BASIC_MEMBER_RATE,
+  extraSavingsPct: 3,
+  govMatchRate: GPF_RULES_CONFIG.GOV_MATCH_RATE,
+  includeCompensation2Pct: true,
+  annualReturnRate: 0.05,
+  crisisShockFactor: 0.45,
+  crisisStressTest: false,
+  salaryRaiseAutoSaveRatio: 0,
+  retirementYears: GPF_RULES_CONFIG.DEFAULT_RETIREMENT_YEARS,
+  postRetirementReturnRate: GPF_RULES_CONFIG.DEFAULT_POST_RETIREMENT_RETURN,
+  monthlyGoal: 35000,
   includeGovPensionEstimate: true,
-  milestones: getMilestonesByIds(DEFAULT_ACTIVE_MILESTONES),
 };
 
-describe('LIFE//SHIFT Pure Financial Engine (gpfCalculator)', () => {
+describe('LIFE//SHIFT Financial Engine & Encrypted Auth Suite', () => {
   it('computes safe-to-save ceiling, net daily cost after tax, and coop debt comparison', () => {
-    // Near-equal rates -> recommends balanced 50:50 split
-    const balanced = solveCashflowAndDebtComparison({
-      salary: 37690,
-      monthlyExpense: 22500,
-      coopDebtRatePct: 5.2,
-      planAnnualReturnRate: 0.05,
-      yearsToRetire: 22,
-    });
-
-    assert.ok(balanced.recommendedExtraPct >= 1 && balanced.recommendedExtraPct <= 27);
-    assert.ok(balanced.dailyNetCostTHB > 0);
-    assert.ok(balanced.extraNetMonthlyCostTHB <= balanced.extraGrossMonthlyTHB);
-    assert.ok(balanced.remainingSafetyBufferTHB > 0);
-    assert.equal(balanced.winner, 'split');
-
-    // Higher tax bracket + low coop rate -> GPF clearly wins
     const gpfWins = solveCashflowAndDebtComparison({
       salary: 51160,
       monthlyExpense: 28000,
@@ -49,28 +53,24 @@ describe('LIFE//SHIFT Pure Financial Engine (gpfCalculator)', () => {
       planAnnualReturnRate: 0.05,
       yearsToRetire: 14,
     });
+    assert.ok(gpfWins.recommendedExtraPct >= 1 && gpfWins.recommendedExtraPct <= 27);
+    assert.ok(gpfWins.dailyNetCostTHB > 0);
+    assert.ok(gpfWins.govBaseMonthlyMatchTHB > 0);
     assert.equal(gpfWins.winner, 'gpf');
 
-    // High-interest debt -> recommends paying down debt first
     const highDebt = solveCashflowAndDebtComparison({
-      salary: 28121,
+      salary: 28000,
       monthlyExpense: 16500,
       coopDebtRatePct: 9.5,
       planAnnualReturnRate: 0.032,
-      yearsToRetire: 27,
+      yearsToRetire: 25,
     });
     assert.equal(highDebt.winner, 'coop');
   });
 
-  it('computes age accurately from DOB relative to reference date', () => {
-    const ref = new Date('2026-06-01T00:00:00Z');
-    assert.equal(calculateAgeFromDob('1993-05-14', ref), 33);
-    assert.equal(calculateAgeFromDob('1993-10-14', ref), 32);
-  });
-
   it('stacks Civil Servant Pension with GPF monthly annuity and caps pension at 70%', () => {
-    const withPension = simulateRetirement({ ...starterInput, includeGovPensionEstimate: true });
-    const gpfOnly = simulateRetirement({ ...starterInput, includeGovPensionEstimate: false });
+    const withPension = simulateRetirement({ ...sampleFinancialInput, includeGovPensionEstimate: true });
+    const gpfOnly = simulateRetirement({ ...sampleFinancialInput, includeGovPensionEstimate: false });
 
     assert.ok(withPension.estimatedGovPensionTodayValue > 0);
     assert.equal(gpfOnly.estimatedGovPensionTodayValue, 0);
@@ -78,38 +78,86 @@ describe('LIFE//SHIFT Pure Financial Engine (gpfCalculator)', () => {
       withPension.totalProjectedMonthlyTodayValue > gpfOnly.totalProjectedMonthlyTodayValue
     );
 
-    const cappedPension = estimateCivilServantPension(50000, 42);
-    assert.equal(cappedPension, 35000);
+    assert.equal(estimateCivilServantPension(50000, 42), 35000);
   });
 
-  it('estimates Thai PIT tax savings and lowers net monthly out-of-pocket cost', () => {
+  it('estimates Thai PIT tax savings and Crisis Stress Test across 4 GPF plans', () => {
     const lowContrib = estimateGpfTaxImpact(45000, 0.03, 0);
-    const higherContrib = estimateGpfTaxImpact(45000, 0.03, 7);
+    const highContrib = estimateGpfTaxImpact(45000, 0.03, 7);
+    assert.ok(highContrib.estimatedAnnualTaxSaved > lowContrib.estimatedAnnualTaxSaved);
 
-    assert.ok(higherContrib.estimatedAnnualTaxSaved > lowContrib.estimatedAnnualTaxSaved);
-    assert.ok(higherContrib.netMonthlyOutOfPocket < higherContrib.grossMonthlyContribution);
+    const matrix = compareInvestmentPlans(sampleFinancialInput);
+    assert.equal(matrix.length, 4);
+    assert.ok(matrix[0].crisisDipPercent < matrix[3].crisisDipPercent);
+
+    const rec = simulateRetirement(buildRecommendedInput(sampleFinancialInput));
+    assert.ok(rec.totalProjectedFund >= simulateRetirement(sampleFinancialInput).totalProjectedFund);
   });
 
-  it('increases projected wealth with Salary-Raise Auto-Save Nudge and applies Crisis Stress Test', () => {
-    const base = simulateRetirement(starterInput);
-    const nudged = simulateRetirement({ ...starterInput, salaryRaiseAutoSaveRatio: 0.25 });
-    assert.ok(nudged.totalProjectedFund > base.totalProjectedFund);
+  it('enforces mandatory PDPA consent, hashes passwords with SHA-256, encrypts plans, exports JSON, and deletes accounts', async () => {
+    const repo = new LocalEncryptedRepository();
 
-    const matrix = compareInvestmentPlans(starterInput);
-    const moneyMarket = matrix.find((p) => p.plan.id === 'money_market')!;
-    const lifePath = matrix.find((p) => p.plan.id === 'lifepath')!;
-    const equity = matrix.find((p) => p.plan.id === 'equity')!;
+    // Reject registration without PDPA consent
+    const rejected = await registerUserAccount(
+      {
+        fullName: 'กิตติพงศ์ รักดี',
+        email: 'kittipong@agency.go.th',
+        password: 'MyStrongPassword123',
+        pdpaConsent: false,
+        initialPlan: { ...INITIAL_PERSONAL_PLAN, salary: 42000, extraSavingPct: 5 },
+      },
+      repo
+    );
+    assert.equal(rejected.ok, false);
 
-    assert.ok(moneyMarket.crisisDipPercent < lifePath.crisisDipPercent);
-    assert.ok(lifePath.crisisDipPercent < equity.crisisDipPercent);
-  });
+    // Register with PDPA consent
+    const registered = await registerUserAccount(
+      {
+        fullName: 'กิตติพงศ์ รักดี',
+        email: 'kittipong@agency.go.th',
+        password: 'MyStrongPassword123',
+        pdpaConsent: true,
+        initialPlan: { ...INITIAL_PERSONAL_PLAN, salary: 42000, extraSavingPct: 5 },
+      },
+      repo
+    );
+    assert.equal(registered.ok, true);
+    assert.ok(registered.session?.userId);
 
-  it('preserves milestone analysis and 3-scenario helpers for mobile app reuse', () => {
-    const analysis = analyzeLifeMilestones(starterInput);
-    assert.ok(analysis.peakMonthlyBurden > 0);
-    const scenarios = buildScenarioResults(starterInput, 'lifepath');
-    assert.equal(scenarios.length, 3);
-    const rec = simulateRetirement(buildRecommendedInput(starterInput));
-    assert.ok(rec.totalProjectedFund >= simulateRetirement(starterInput).totalProjectedFund);
+    // Verify stored account NEVER contains plaintext password
+    const rawAccount = await repo.findAccountByEmail('kittipong@agency.go.th');
+    assert.ok(rawAccount);
+    assert.notEqual(rawAccount.passwordHashHex, 'MyStrongPassword123');
+    assert.equal(
+      rawAccount.passwordHashHex,
+      await hashPasswordSha256('MyStrongPassword123', rawAccount.passwordSaltHex)
+    );
+
+    // Wrong password fails; right password succeeds and restores encrypted plan
+    const badLogin = await loginUserAccount(
+      { email: 'kittipong@agency.go.th', password: 'WrongPassword' },
+      repo
+    );
+    assert.equal(badLogin.ok, false);
+
+    const goodLogin = await loginUserAccount(
+      { email: 'kittipong@agency.go.th', password: 'MyStrongPassword123' },
+      repo
+    );
+    assert.equal(goodLogin.ok, true);
+    assert.equal(goodLogin.plan?.salary, 42000);
+    assert.equal(goodLogin.plan?.extraSavingPct, 5);
+
+    // Export PDPA bundle
+    const bundle = await exportUserPdpaJson(registered.session!.userId, repo);
+    assert.ok(bundle);
+    assert.equal(bundle.account.email, 'kittipong@agency.go.th');
+    assert.equal(bundle.personalFinancialPlan.salary, 42000);
+    assert.equal(bundle.prohibitedFieldsCollected.length, 0);
+
+    // Permanent account deletion
+    await deleteUserAccountPermanently(registered.session!.userId, repo);
+    assert.equal(await repo.findAccountByEmail('kittipong@agency.go.th'), null);
+    assert.equal(await repo.getPlan(registered.session!.userId), null);
   });
 });

@@ -1,17 +1,15 @@
-export type UserMode = 'guest' | 'member';
-
 export type WorkspaceTab = 'cashflow' | 'simulator' | 'cheatsheet';
 
-export type InvestmentPlanId = 'money_market' | 'fixed_income' | 'lifepath' | 'equity';
+export type FontScale = 'sm' | 'md' | 'lg';
 
-export type PersonaSegmentId = 'starter' | 'builder' | 'protector';
+export type InvestmentPlanId = 'money_market' | 'fixed_income' | 'lifepath' | 'equity';
 
 export interface InvestmentPlan {
   id: InvestmentPlanId;
   nameTh: string;
   shortNameTh: string;
-  annualReturnRate: number; // illustrative nominal annual return
-  crisisShockFactor: number; // fraction of -20% market dip absorbed
+  annualReturnRate: number;
+  crisisShockFactor: number;
   riskLevelTh: string;
   riskScore: 1 | 2 | 3 | 4;
   allocationSummaryTh: string;
@@ -20,141 +18,46 @@ export interface InvestmentPlan {
   esgBadgeTh?: string;
 }
 
-export interface GpfSavingsBreakdown {
-  memberAccumulation: number;
-  govContribution: number;
-  initialAndCompensation: number;
-  investmentBenefit: number;
-}
-
-export interface PersonaPreset {
-  id: PersonaSegmentId;
-  badgeTh: string;
-  shortSwitchLabelTh: string;
-  labelTh: string;
-  taglineTh: string;
+/**
+ * Strictly minimized personal planning dataset (PDPA Privacy-by-Design).
+ * Explicitly excludes 13-digit National ID, bank account numbers, and My GPF credentials.
+ */
+export interface PersonalPlanData {
+  fullName: string;
+  email: string;
   age: number;
   salary: number;
   monthlyExpense: number;
-  coopDebtRate: number; // % per year e.g. 5.5
-  currentSavings: number;
-  yearsOfService: number;
-  extraSavingsPct: number;
-  includeCompensation2Pct: boolean;
-  monthlyGoal: number;
-  recommendedPlanId: InvestmentPlanId;
-  breakdown: GpfSavingsBreakdown;
-}
-
-export interface CashflowSolverResult {
-  takeHomeAtBase3Pct: number;
-  freeCashflowBeforeExtra: number;
-  recommendedExtraPct: number;
-  extraGrossMonthlyTHB: number;
-  incrementalMonthlyTaxSavedTHB: number;
-  extraNetMonthlyCostTHB: number;
-  dailyNetCostTHB: number;
-  remainingSafetyBufferTHB: number;
-  marginalTaxRatePct: number;
-  coopAnnualRatePct: number;
-  gpfEffectiveAnnualPct: number;
-  coop10YrBenefitPer1000: number;
-  gpf10YrBenefitPer1000: number;
-  winner: 'gpf' | 'coop' | 'split';
-  verdictTitleTh: string;
-  verdictDetailTh: string;
-}
-
-export interface MemberProfile {
-  id: string;
-  personaId: PersonaSegmentId;
-  fullName: string;
-  dateOfBirth: string;
-  phone: string;
-  email: string;
-  currentSalary: number;
-  yearsOfService: number;
-  currentSavings: number;
-  savingsBreakdown: GpfSavingsBreakdown;
-  extraSavingsPct: number;
-  includeCompensation2Pct: boolean;
-  retirementAge: number;
-  retirementIncomeGoal: number;
-  selectedPlanId: InvestmentPlanId;
+  coopDebtRate: number;
+  currentGpfBalance: number;
+  extraSavingPct: number;
+  selectedPlan: InvestmentPlanId;
+  targetRetirementIncome: number;
   includeGovPensionEstimate: boolean;
-  salaryGrowthRate: number;
-  inflationRate: number;
+  includeCompensation2Pct: boolean;
 }
 
-export type LifeMilestoneId = 'housing' | 'parent_care' | 'child_education' | 'debt_free';
-
-export interface LifeMilestone {
-  id: LifeMilestoneId;
-  startAge: number;
-  endAge: number;
-  titleTh: string;
-  shortTh: string;
-  descriptionTh: string;
-  monthlyBurden: number; // THB/month outflow from take-home pay during [startAge, endAge)
-  extraSavingsBoostPct: number; // extra GPF % redirected from freed cash from startAge onwards
-  tone: 'burden' | 'relief';
-  welfareTipTh: string; // civil servant welfare / liquidity tip
+export interface StoredUserAccount {
+  userId: string;
+  fullName: string;
+  email: string;
+  passwordSaltHex: string;
+  passwordHashHex: string; // Web Crypto SHA-256(salt + ':' + password)
+  pdpaConsented: boolean;
+  pdpaConsentedAt: string;
+  pdpaConsentVersion: string;
+  createdAt: string;
+  updatedAt: string;
 }
 
-export interface LiquidityYearPoint {
-  age: number;
-  takeHome: number;
-  burden: number;
-  burdenRatioPct: number;
-}
-
-export interface MilestoneAnalysis {
-  relevantMilestones: LifeMilestone[];
-  liquidityTimeline: LiquidityYearPoint[];
-  status: 'none' | 'comfortable' | 'tight' | 'stressed';
-  peakAge: number;
-  peakMonthlyBurden: number;
-  peakTakeHome: number;
-  peakBurdenRatioPct: number;
-  stressStartAge: number | null;
-  stressEndAge: number | null;
-  emergencyFundTarget: number;
-  pauseCostFund: number;
-  pauseCostMonthlyToday: number;
-  pauseCostIsHypothetical: boolean;
-  debtFreeBoostFund: number;
-  adviceTh: string[];
-}
-
-export type ScenarioId = 'baseline' | 'step_up' | 'optimal';
-
-export interface ScenarioDefinition {
-  id: ScenarioId;
-  titleTh: string;
-  subtitleTh: string;
-  extraPctDelta: number;
-  raiseNudgeRatio: number;
-  planOverride?: InvestmentPlanId;
-}
-
-export interface ScenarioResult {
-  definition: ScenarioDefinition;
-  input: FinancialInput;
-  result: SimulationResult;
-  planId: InvestmentPlanId;
-  planNameTh: string;
-  isEsg: boolean;
-  totalMemberPct: number;
-  monthlyContributionNow: number;
-  netMonthlyCostNow: number;
-  fundDeltaVsBaseline: number;
-  monthlyTodayDeltaVsBaseline: number;
-  crisisDipPercent: number;
+export interface AuthenticatedSession {
+  userId: string;
+  email: string;
+  fullName: string;
+  signedInAt: string;
 }
 
 export interface FinancialInput {
-  mode: UserMode;
-  personaId?: PersonaSegmentId;
   currentAge: number;
   retirementAge: number;
   currentSalary: number;
@@ -174,9 +77,6 @@ export interface FinancialInput {
   postRetirementReturnRate: number;
   monthlyGoal: number;
   includeGovPensionEstimate: boolean;
-  savingsBreakdown?: GpfSavingsBreakdown;
-  milestones?: LifeMilestone[];
-  pauseExtraAgeRanges?: Array<[number, number]>; // [fromAge, toAgeExclusive]
 }
 
 export interface TaxImpactSummary {
@@ -200,14 +100,6 @@ export interface YearlyProjectionPoint {
   investmentReturnCumulative: number;
   totalFund: number;
   totalFundTodayValue: number;
-}
-
-export interface ActionStep {
-  stepNumber: number;
-  titleTh: string;
-  descriptionTh: string;
-  impactTh: string;
-  priority: 'high' | 'medium' | 'info';
 }
 
 export interface SimulationResult {
@@ -236,10 +128,9 @@ export interface SimulationResult {
   requiredExtraSavingsPct: number;
   requiredExtraMonthlyTHB: number;
   taxImpact: TaxImpactSummary;
-  pensionRatioPct: number; // pension as % of avg last-60-month salary (cap 70%)
-  pensionShareOfIncomePct: number; // pension share of total monthly retirement income
+  pensionRatioPct: number;
+  pensionShareOfIncomePct: number;
   status: 'surplus' | 'near_target' | 'gap';
-  actionSteps: ActionStep[];
 }
 
 export interface PlanComparisonItem {
@@ -250,6 +141,26 @@ export interface PlanComparisonItem {
   fundingRatioPercent: number;
   crisisStressedFund: number;
   crisisDipPercent: number;
+}
+
+export interface CashflowSolverResult {
+  takeHomeAtBase3Pct: number;
+  freeCashflowBeforeExtra: number;
+  recommendedExtraPct: number;
+  extraGrossMonthlyTHB: number;
+  govBaseMonthlyMatchTHB: number;
+  incrementalMonthlyTaxSavedTHB: number;
+  extraNetMonthlyCostTHB: number;
+  dailyNetCostTHB: number;
+  remainingSafetyBufferTHB: number;
+  marginalTaxRatePct: number;
+  coopAnnualRatePct: number;
+  gpfEffectiveAnnualPct: number;
+  coop10YrBenefitPer1000: number;
+  gpf10YrBenefitPer1000: number;
+  winner: 'gpf' | 'coop' | 'split';
+  verdictTitleTh: string;
+  verdictDetailTh: string;
 }
 
 export interface ToastMessage {
