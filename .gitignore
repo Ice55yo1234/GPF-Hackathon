@@ -1,0 +1,20 @@
+# Dependencies
+node_modules
+.pnp
+.pnp.js
+
+# Build outputs
+dist
+dist-ssr
+*.tsbuildinfo
+
+# Environment variables & secrets (NEVER commit .env)
+.env
+.env.local
+.env.*.local
+
+# Logs & Editor files
+*.log
+.DS_Store
+.vscode/*
+!.vscode/extensions.json
