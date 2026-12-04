@@ -1,8 +1,17 @@
-export type WorkspaceTab = 'cashflow' | 'simulator' | 'cheatsheet';
+export type WorkspaceSection = 'home' | 'planning' | 'future' | 'invest' | 'report';
 
 export type FontScale = 'sm' | 'md' | 'lg';
 
 export type InvestmentPlanId = 'money_market' | 'fixed_income' | 'lifepath' | 'equity';
+
+export type InstitutionalTopicId =
+  | 'about_lifeshift'
+  | 'mygpf_workflow'
+  | 'team_gpf024a'
+  | 'esg_framework'
+  | 'security_sha256'
+  | 'gpf_contact_1179'
+  | 'salary_raise_calendar';
 
 export interface InvestmentPlan {
   id: InvestmentPlanId;
@@ -20,12 +29,13 @@ export interface InvestmentPlan {
 
 /**
  * Strictly minimized personal planning dataset (PDPA Privacy-by-Design).
- * Explicitly excludes 13-digit National ID, bank account numbers, and My GPF credentials.
+ * Explicitly excludes 13-digit National ID, bank account numbers, and My GPF passwords.
  */
 export interface PersonalPlanData {
   fullName: string;
   email: string;
   age: number;
+  yearsOfService: number;
   salary: number;
   monthlyExpense: number;
   coopDebtRate: number;
@@ -42,7 +52,7 @@ export interface StoredUserAccount {
   fullName: string;
   email: string;
   passwordSaltHex: string;
-  passwordHashHex: string; // Web Crypto SHA-256(salt + ':' + password)
+  passwordHashHex: string;
   pdpaConsented: boolean;
   pdpaConsentedAt: string;
   pdpaConsentVersion: string;
@@ -79,14 +89,29 @@ export interface FinancialInput {
   includeGovPensionEstimate: boolean;
 }
 
+/**
+ * Authentic Thai Personal Income Tax (ภ.ง.ด.91) calculation breakdown.
+ */
 export interface TaxImpactSummary {
-  annualTaxableIncomeEstimate: number;
-  annualDeductibleGpfContribution: number;
-  marginalTaxRatePct: number;
-  estimatedAnnualTaxSaved: number;
-  estimatedMonthlyTaxSaved: number;
-  grossMonthlyContribution: number;
+  annualGrossSalary: number;
+  expenseDeduction: number; // 50% of salary capped at 100,000 THB
+  personalAllowance: number; // 60,000 THB
+  mandatoryGpfAnnual: number; // 3% mandatory GPF
+  taxableIncomeBeforeExtra: number; // Net taxable income after mandatory 3% GPF
+  extraGpfDeductibleAnnual: number; // Deductible extra GPF (total GPF capped at 500,000 THB)
+  taxableIncomeAfterExtra: number;
+  taxPayableBeforeExtra: number;
+  taxPayableAfterExtra: number;
+  marginalTaxRatePct: number; // 0% when taxableIncomeBeforeExtra <= 150,000
+  extraAnnualTaxSaved: number; // Exact annual tax saved specifically from GPF extra savings
+  extraMonthlyTaxSaved: number;
+  totalGpfAnnualTaxSaved: number; // Total tax saved from mandatory 3% + extra % combined
+  monthlyExtraGrossSaving: number;
+  monthlyExtraNetCost: number;
+  dailyExtraNetCost: number; // Exact (monthlyExtraGrossSaving - extraMonthlyTaxSaved) / 30
+  grossMonthlyContribution: number; // Total 3% + extra %
   netMonthlyOutOfPocket: number;
+  isTaxExemptBracket: boolean;
 }
 
 export interface YearlyProjectionPoint {
@@ -104,6 +129,7 @@ export interface YearlyProjectionPoint {
 
 export interface SimulationResult {
   yearsToRetire: number;
+  currentServiceYears: number;
   projectedServiceYears: number;
   projectedFinalSalary: number;
   projectedAvgLast60Salary: number;
@@ -128,7 +154,9 @@ export interface SimulationResult {
   requiredExtraSavingsPct: number;
   requiredExtraMonthlyTHB: number;
   taxImpact: TaxImpactSummary;
-  pensionRatioPct: number;
+  pensionFormulaPercent: number; // Uncapped (serviceYears / 50) * 100
+  pensionRatioPct: number; // Capped at 70%
+  isPensionCappedAt70: boolean;
   pensionShareOfIncomePct: number;
   status: 'surplus' | 'near_target' | 'gap';
 }
@@ -149,11 +177,13 @@ export interface CashflowSolverResult {
   recommendedExtraPct: number;
   extraGrossMonthlyTHB: number;
   govBaseMonthlyMatchTHB: number;
+  extraAnnualTaxSavedTHB: number;
   incrementalMonthlyTaxSavedTHB: number;
   extraNetMonthlyCostTHB: number;
   dailyNetCostTHB: number;
   remainingSafetyBufferTHB: number;
   marginalTaxRatePct: number;
+  isTaxExemptBracket: boolean;
   coopAnnualRatePct: number;
   gpfEffectiveAnnualPct: number;
   coop10YrBenefitPer1000: number;

@@ -4,8 +4,9 @@
 create table if not exists public.member_plans (
   user_id uuid primary key references auth.users(id) on delete cascade,
   full_name text not null default '',
-  age integer not null default 33 check (age between 18 and 75),
-  salary numeric not null default 28121 check (salary >= 0),
+  age integer not null default 35 check (age between 18 and 75),
+  years_of_service integer not null default 10 check (years_of_service between 0 and 50),
+  salary numeric not null default 35000 check (salary >= 0),
   monthly_expense numeric not null default 16500 check (monthly_expense >= 0),
   coop_debt_rate numeric not null default 5.5 check (coop_debt_rate >= 0 and coop_debt_rate <= 30),
   current_gpf_balance numeric not null default 210000 check (current_gpf_balance >= 0),
@@ -29,3 +30,7 @@ create policy "Users can update their own member_plans"
   on public.member_plans for update
   using (auth.uid() = user_id)
   with check (auth.uid() = user_id);
+
+create policy "Users can delete their own member_plans"
+  on public.member_plans for delete
+  using (auth.uid() = user_id);

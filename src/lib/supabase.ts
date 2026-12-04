@@ -23,6 +23,7 @@ export interface MemberPlanRow {
   user_id: string;
   full_name: string;
   age: number;
+  years_of_service?: number;
   salary: number;
   monthly_expense: number;
   coop_debt_rate: number;

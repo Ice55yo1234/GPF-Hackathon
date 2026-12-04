@@ -1,11 +1,14 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Header } from './components/Header';
-import { HeroShortcutBanner } from './components/HeroShortcutBanner';
-import { CashflowTab } from './components/CashflowTab';
-import { SimulatorTab } from './components/SimulatorTab';
-import { CheatSheetTab } from './components/CheatSheetTab';
+import { HomeWorkspace } from './components/HomeWorkspace';
+import { PlanningWorkspace } from './components/PlanningWorkspace';
+import { FutureWorkspace } from './components/FutureWorkspace';
+import { InvestWorkspace } from './components/InvestWorkspace';
+import { ReportWorkspace } from './components/ReportWorkspace';
+import { MegaFooter } from './components/MegaFooter';
 import { AuthModal } from './components/AuthModal';
 import { PdpaModal } from './components/PdpaModal';
+import { InstitutionalInfoModal } from './components/InstitutionalInfoModal';
 import { ToastContainer } from './components/Toast';
 import {
   GPF_RULES_CONFIG,
@@ -19,21 +22,19 @@ import {
   persistUserPlan,
   restoreSessionWithPlan,
 } from './services/authService';
-import {
-  simulateRetirement,
-  solveCashflowAndDebtComparison,
-} from './utils/gpfCalculator';
+import { simulateRetirement } from './utils/gpfCalculator';
 import type {
   AuthenticatedSession,
   FinancialInput,
   FontScale,
+  InstitutionalTopicId,
   InvestmentPlanId,
   PersonalPlanData,
   ToastMessage,
-  WorkspaceTab,
+  WorkspaceSection,
 } from './types/lifeshift';
 
-const VISITOR_DRAFT_KEY = 'lifeshift_visitor_draft_v1';
+const VISITOR_DRAFT_KEY = 'lifeshift_enterprise_draft_v1';
 const FONT_SCALE_STORAGE_KEY = 'lifeshift_font_scale_v1';
 
 function loadInitialFontScale(): FontScale {
@@ -61,13 +62,14 @@ export const App: React.FC = () => {
   const [fontScale, setFontScale] = useState<FontScale>(loadInitialFontScale);
   const [plan, setPlan] = useState<PersonalPlanData>(loadVisitorDraft);
   const [session, setSession] = useState<AuthenticatedSession | null>(null);
-  const [activeTab, setActiveTab] = useState<WorkspaceTab>('cashflow');
+  const [activeSection, setActiveSection] = useState<WorkspaceSection>('home');
   const [crisisStressTest, setCrisisStressTest] = useState(false);
   const [salaryRaiseBoosterOn, setSalaryRaiseBoosterOn] = useState(false);
 
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authInitialView, setAuthInitialView] = useState<'signin' | 'signup'>('signin');
   const [pdpaModalOpen, setPdpaModalOpen] = useState(false);
+  const [activeInfoTopic, setActiveInfoTopic] = useState<InstitutionalTopicId | null>(null);
   const [savingPlan, setSavingPlan] = useState(false);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
@@ -86,7 +88,6 @@ export const App: React.FC = () => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
-  // Apply font-size accessibility scale (ก เล็ก / ก กลาง / ก ใหญ่) to root HTML element
   useEffect(() => {
     document.documentElement.setAttribute('data-font-scale', fontScale);
     try {
@@ -96,17 +97,18 @@ export const App: React.FC = () => {
     }
   }, [fontScale]);
 
-  // Restore encrypted user session & personal plan on initial load
   useEffect(() => {
     restoreSessionWithPlan().then((restored) => {
       if (restored) {
         setSession(restored.session);
-        setPlan(restored.plan);
+        setPlan({
+          ...INITIAL_PERSONAL_PLAN,
+          ...restored.plan,
+        });
       }
     });
   }, []);
 
-  // Keep visitor draft saved until they register, and auto-persist encrypted plan changes for logged-in members
   useEffect(() => {
     if (!session) {
       try {
@@ -122,11 +124,6 @@ export const App: React.FC = () => {
     [plan.selectedPlan]
   );
 
-  const estimatedServiceYears = useMemo(
-    () => Math.max(1, plan.age - 24),
-    [plan.age]
-  );
-
   const baseZeroExtraInput: FinancialInput = useMemo(
     () => ({
       currentAge: plan.age,
@@ -134,7 +131,7 @@ export const App: React.FC = () => {
       currentSalary: plan.salary,
       salaryGrowthRate: GPF_RULES_CONFIG.DEFAULT_SALARY_GROWTH_RATE,
       inflationRate: GPF_RULES_CONFIG.DEFAULT_INFLATION_RATE,
-      yearsOfService: estimatedServiceYears,
+      yearsOfService: plan.yearsOfService,
       currentSavings: plan.currentGpfBalance,
       basicMemberRate: GPF_RULES_CONFIG.BASIC_MEMBER_RATE,
       extraSavingsPct: 0,
@@ -149,7 +146,7 @@ export const App: React.FC = () => {
       monthlyGoal: plan.targetRetirementIncome,
       includeGovPensionEstimate: plan.includeGovPensionEstimate,
     }),
-    [plan, estimatedServiceYears]
+    [plan]
   );
 
   const currentSimInput: FinancialInput = useMemo(
@@ -161,7 +158,13 @@ export const App: React.FC = () => {
       crisisStressTest,
       salaryRaiseAutoSaveRatio: salaryRaiseBoosterOn ? 0.25 : 0,
     }),
-    [baseZeroExtraInput, plan.extraSavingPct, selectedPlanObj, crisisStressTest, salaryRaiseBoosterOn]
+    [
+      baseZeroExtraInput,
+      plan.extraSavingPct,
+      selectedPlanObj,
+      crisisStressTest,
+      salaryRaiseBoosterOn,
+    ]
   );
 
   const currentSimResult = useMemo(
@@ -169,43 +172,27 @@ export const App: React.FC = () => {
     [currentSimInput]
   );
 
+  const handleNavigate = useCallback((section: WorkspaceSection, anchorId?: string) => {
+    setActiveSection(section);
+    if (anchorId) {
+      window.setTimeout(() => {
+        const el = document.getElementById(anchorId);
+        if (el) {
+          el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+      }, 60);
+    } else {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  }, []);
+
   const openAuth = (view: 'signin' | 'signup') => {
     setAuthInitialView(view);
     setAuthModalOpen(true);
   };
 
-  const handleShortcutSelect = (
-    target: 'cashflow' | 'simulator' | 'esg_plans' | 'cheatsheet'
-  ) => {
-    if (target === 'esg_plans') {
-      setActiveTab('simulator');
-      window.setTimeout(() => {
-        document
-          .getElementById('esg-plans-section')
-          ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      }, 80);
-      return;
-    }
-    setActiveTab(target);
-  };
-
-  const handleApplyCashflowToSimulator = (recommendedExtraPct: number) => {
-    const nextPct = recommendedExtraPct > 0 ? recommendedExtraPct : 2;
-    setPlan((prev) => ({ ...prev, extraSavingPct: nextPct }));
-    setActiveTab('simulator');
-    pushToast(
-      `นำอัตราออมเพิ่ม ${nextPct}% ไปคำนวณอนาคตแล้ว`,
-      'ปรับแผนการลงทุนหรือทดสอบเงินบำนาญต่อได้ทันที'
-    );
-  };
-
-  const handleSelectPlan = (planId: InvestmentPlanId) => {
-    const chosen = getPlanById(planId);
-    setPlan((prev) => ({ ...prev, selectedPlan: planId }));
-    pushToast(
-      `เลือก "${chosen.nameTh}" เรียบร้อยแล้ว`,
-      `ผลตอบแทนคาดการณ์ระยะยาว ${(chosen.annualReturnRate * 100).toFixed(1)}% ต่อปี`
-    );
+  const handleUpdatePlan = (patch: Partial<PersonalPlanData>) => {
+    setPlan((prev) => ({ ...prev, ...patch }));
   };
 
   const handleSaveToAccount = async () => {
@@ -236,25 +223,28 @@ export const App: React.FC = () => {
     isNewRegistration: boolean
   ) => {
     setSession(nextSession);
-    setPlan(loadedPlan);
+    setPlan({ ...INITIAL_PERSONAL_PLAN, ...loadedPlan });
     pushToast(
       isNewRegistration
-        ? `สร้างบัญชีสำเร็จ ยินดีต้อนรับคุณ ${nextSession.fullName}`
+        ? `ลงทะเบียนสำเร็จ ยินดีต้อนรับคุณ ${nextSession.fullName}`
         : `เข้าสู่ระบบสำเร็จ ยินดีต้อนรับคุณ ${nextSession.fullName}`,
       isNewRegistration
-        ? 'เข้ารหัสและบันทึกแผนการเงินส่วนตัวของคุณเรียบร้อยแล้ว'
-        : 'โหลดข้อมูลแผนการเงินที่บันทึกไว้เรียบร้อยแล้ว'
+        ? 'เข้ารหัสและจัดเก็บแผนการเงินส่วนบุคคลของคุณเรียบร้อยแล้ว'
+        : 'โหลดข้อมูลแผนการเงินจากบัญชีของคุณเรียบร้อยแล้ว'
     );
   };
 
   const handleSignOut = async () => {
     await logoutCurrentUser();
     setSession(null);
-    pushToast('ออกจากระบบเรียบร้อยแล้ว', undefined, 'info');
+    pushToast('ออกจากระบบสมาชิกเรียบร้อยแล้ว', undefined, 'info');
   };
 
   const handleExportPdpaJson = async () => {
-    if (!session) return;
+    if (!session) {
+      setPdpaModalOpen(true);
+      return;
+    }
     const bundle = await exportUserPdpaJson(session.userId);
     if (!bundle) {
       pushToast('ไม่พบข้อมูลสำหรับส่งออก', undefined, 'warning');
@@ -274,7 +264,7 @@ export const App: React.FC = () => {
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
 
-    pushToast('ส่งออกข้อมูลส่วนบุคคลสำเร็จ', `ดาวน์โหลดไฟล์ ${filename} เรียบร้อยแล้ว`);
+    pushToast('ส่งออกข้อมูลส่วนบุคคล JSON สำเร็จ', `ดาวน์โหลดไฟล์ ${filename} เรียบร้อยแล้ว`);
   };
 
   const handleDeleteAccountPermanently = async () => {
@@ -283,151 +273,134 @@ export const App: React.FC = () => {
     window.localStorage.removeItem(VISITOR_DRAFT_KEY);
     setSession(null);
     setPlan(INITIAL_PERSONAL_PLAN);
-    setActiveTab('cashflow');
+    setActiveSection('home');
     pushToast(
-      'ลบบัญชีและข้อมูลส่วนบุคคลทั้งหมดถาวรแล้ว',
-      'ข้อมูลของคุณถูกลบออกจากระบบจัดเก็บอย่างสมบูรณ์',
+      'ลบบัญชีและทำลายข้อมูลส่วนบุคคลถาวรเรียบร้อยแล้ว',
+      'ข้อมูลทั้งหมดถูกลบออกจากระบบตามสิทธิ PDPA',
       'info'
     );
   };
 
-  const handleCopyCheatSheet = async (text: string) => {
+  const handleSelectPlan = (planId: InvestmentPlanId) => {
+    const chosen = getPlanById(planId);
+    setPlan((prev) => ({ ...prev, selectedPlan: planId }));
+    pushToast(
+      `เลือก "${chosen.nameTh}" เรียบร้อยแล้ว`,
+      `ผลตอบแทนคาดการณ์ระยะยาว ${(chosen.annualReturnRate * 100).toFixed(1)}% ต่อปี`
+    );
+  };
+
+  const handleToggleSalaryBooster = () => {
+    const next = !salaryRaiseBoosterOn;
+    setSalaryRaiseBoosterOn(next);
+    setPlan((prev) => ({
+      ...prev,
+      extraSavingPct: next
+        ? Math.min(27, prev.extraSavingPct + 2)
+        : Math.max(0, prev.extraSavingPct - 2),
+    }));
+  };
+
+  const handleCopyReport = async (text: string) => {
     try {
       await navigator.clipboard.writeText(text);
-      pushToast('คัดลอกโพยตั้งค่า My GPF เรียบร้อยแล้ว', 'สามารถนำไปวางในโน้ตหรือแชตส่วนตัวได้ทันที');
+      pushToast('คัดลอกสรุปแผนการเงินเรียบร้อยแล้ว', 'สามารถนำไปวางในข้อความหรือบันทึกส่วนตัวได้ทันที');
     } catch {
-      pushToast('ไม่สามารถคัดลอกอัตโนมัติได้', 'กรุณาใช้ปุ่มพิมพ์ใบสรุปแทน', 'warning');
+      pushToast('ไม่สามารถคัดลอกอัตโนมัติได้', 'กรุณาใช้ปุ่มพิมพ์รายงานแทน', 'warning');
     }
   };
 
   return (
     <div className="app-shell">
       <Header
-        activeTab={activeTab}
+        activeSection={activeSection}
         fontScale={fontScale}
         session={session}
         onChangeFontScale={setFontScale}
-        onSelectTab={(tab) => {
-          if (tab === 'simulator' && plan.extraSavingPct === 0) {
-            const solver = solveCashflowAndDebtComparison({
-              salary: plan.salary,
-              monthlyExpense: plan.monthlyExpense,
-              coopDebtRatePct: plan.coopDebtRate,
-              planAnnualReturnRate: selectedPlanObj.annualReturnRate,
-              yearsToRetire: Math.max(1, 60 - plan.age),
-            });
-            if (solver.recommendedExtraPct > 0) {
-              setPlan((prev) => ({ ...prev, extraSavingPct: solver.recommendedExtraPct }));
-            }
-          }
-          setActiveTab(tab);
-        }}
+        onNavigate={handleNavigate}
         onOpenAuthModal={openAuth}
         onOpenPdpaModal={() => setPdpaModalOpen(true)}
+        onSavePlanNow={handleSaveToAccount}
         onSignOut={handleSignOut}
       />
 
-      <HeroShortcutBanner
-        activeTab={activeTab}
-        session={session}
-        onShortcutSelect={handleShortcutSelect}
-        onPromptRegister={() => openAuth('signup')}
-      />
+      {activeSection === 'home' && (
+        <HomeWorkspace
+          session={session}
+          plan={plan}
+          result={currentSimResult}
+          onUpdatePlan={handleUpdatePlan}
+          onNavigate={handleNavigate}
+          onSaveOrRegister={handleSaveToAccount}
+        />
+      )}
 
-      <main className="main-workspace">
-        <div className="container">
-          {activeTab === 'cashflow' && (
-            <CashflowTab
-              isLoggedIn={Boolean(session)}
-              age={plan.age}
-              salary={plan.salary}
-              monthlyExpense={plan.monthlyExpense}
-              coopDebtRate={plan.coopDebtRate}
-              currentGpfBalance={plan.currentGpfBalance}
-              planAnnualReturnRate={selectedPlanObj.annualReturnRate}
-              onUpdateFields={(patch) =>
-                setPlan((prev) => ({
-                  ...prev,
-                  age: patch.age ?? prev.age,
-                  salary: patch.salary ?? prev.salary,
-                  monthlyExpense: patch.monthlyExpense ?? prev.monthlyExpense,
-                  coopDebtRate: patch.coopDebtRate ?? prev.coopDebtRate,
-                  currentGpfBalance: patch.currentGpfBalance ?? prev.currentGpfBalance,
-                }))
-              }
-              onApplyToSimulator={handleApplyCashflowToSimulator}
-              onSavePlan={handleSaveToAccount}
-            />
-          )}
-
-          {activeTab === 'simulator' && (
-            <SimulatorTab
-              isLoggedIn={Boolean(session)}
-              baseZeroExtraInput={baseZeroExtraInput}
-              currentSimInput={currentSimInput}
-              selectedPlanId={plan.selectedPlan}
-              salaryRaiseBoosterOn={salaryRaiseBoosterOn}
-              onUpdateSimulator={(patch) => {
-                if (patch.crisisStressTest !== undefined) {
-                  setCrisisStressTest(patch.crisisStressTest);
-                }
-                if (patch.salaryRaiseBoosterOn !== undefined) {
-                  setSalaryRaiseBoosterOn(patch.salaryRaiseBoosterOn);
-                }
-                setPlan((prev) => ({
-                  ...prev,
-                  extraSavingPct: patch.extraSavingsPct ?? prev.extraSavingPct,
-                  includeCompensation2Pct:
-                    patch.includeCompensation2Pct ?? prev.includeCompensation2Pct,
-                  includeGovPensionEstimate:
-                    patch.includeGovPensionEstimate ?? prev.includeGovPensionEstimate,
-                  targetRetirementIncome:
-                    patch.monthlyGoal ?? prev.targetRetirementIncome,
-                }));
-              }}
-              onSelectPlan={handleSelectPlan}
-              onSavePlan={handleSaveToAccount}
-              onGoToCheatSheet={() => setActiveTab('cheatsheet')}
-            />
-          )}
-
-          {activeTab === 'cheatsheet' && (
-            <CheatSheetTab
-              userDisplayName={session?.fullName ?? null}
-              input={currentSimInput}
-              result={currentSimResult}
-              selectedPlanId={plan.selectedPlan}
-              savingPlan={savingPlan}
-              onSaveToAccount={handleSaveToAccount}
-              onCopyCheatSheet={handleCopyCheatSheet}
-            />
-          )}
-        </div>
-      </main>
-
-      <footer className="clean-footer">
-        <div
-          className="container"
-          style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            gap: 16,
-            flexWrap: 'wrap',
+      {activeSection === 'planning' && (
+        <PlanningWorkspace
+          isLoggedIn={Boolean(session)}
+          plan={plan}
+          planAnnualReturnRate={selectedPlanObj.annualReturnRate}
+          onUpdatePlan={handleUpdatePlan}
+          onApplySafeExtraToFuture={(recommendedPct) => {
+            if (recommendedPct > 0) {
+              setPlan((prev) => ({ ...prev, extraSavingPct: recommendedPct }));
+            }
+            handleNavigate('future', 'section-pension-sim');
+            pushToast(
+              `นำอัตราออมเพิ่ม ${recommendedPct}% ไปจำลองบำนาญและ กบข. แล้ว`,
+              'ตรวจสอบรายได้รวมหลังเกษียณได้ทันที'
+            );
           }}
-        >
-          <div>
-            <strong style={{ color: '#FFFFFF' }}>LIFE//SHIFT</strong> • พัฒนาโดยทีมหมวกฟาง (รหัสทีม GPF024A) — แพลตฟอร์มวิเคราะห์และวางแผนการเงินส่วนบุคคลสำหรับข้าราชการ ไม่จัดเก็บเลขประจำตัวประชาชนและรหัสผ่าน My GPF
-          </div>
-          <button
-            type="button"
-            className="utility-link-btn"
-            onClick={() => setPdpaModalOpen(true)}
-          >
-            นโยบายและการจัดการข้อมูลส่วนบุคคล (PDPA)
-          </button>
-        </div>
-      </footer>
+          onSavePlan={handleSaveToAccount}
+        />
+      )}
+
+      {activeSection === 'future' && (
+        <FutureWorkspace
+          isLoggedIn={Boolean(session)}
+          plan={plan}
+          baseZeroExtraInput={baseZeroExtraInput}
+          currentSimInput={currentSimInput}
+          salaryRaiseBoosterOn={salaryRaiseBoosterOn}
+          onUpdatePlan={handleUpdatePlan}
+          onToggleCrisis={setCrisisStressTest}
+          onToggleSalaryBooster={handleToggleSalaryBooster}
+          onSavePlan={handleSaveToAccount}
+          onGoToInvest={() => handleNavigate('invest', 'section-plans-4')}
+        />
+      )}
+
+      {activeSection === 'invest' && (
+        <InvestWorkspace
+          currentSimInput={currentSimInput}
+          selectedPlanId={plan.selectedPlan}
+          onSelectPlan={handleSelectPlan}
+          onGoToReport={() => handleNavigate('report', 'section-executive-report')}
+        />
+      )}
+
+      {activeSection === 'report' && (
+        <ReportWorkspace
+          memberDisplayName={session?.fullName ?? null}
+          plan={plan}
+          result={currentSimResult}
+          savingPlan={savingPlan}
+          onSaveToAccount={handleSaveToAccount}
+          onCopySummary={handleCopyReport}
+          onOpenPdpaModal={() => setPdpaModalOpen(true)}
+        />
+      )}
+
+      <MegaFooter
+        onNavigateSection={handleNavigate}
+        onSelectPlanAndView={(planId) => {
+          handleSelectPlan(planId);
+          handleNavigate('invest', 'section-plans-4');
+        }}
+        onOpenTopicModal={(topic) => setActiveInfoTopic(topic)}
+        onOpenPdpaModal={() => setPdpaModalOpen(true)}
+        onExportJsonAction={handleExportPdpaJson}
+      />
 
       <AuthModal
         isOpen={authModalOpen}
@@ -444,6 +417,11 @@ export const App: React.FC = () => {
         onExportJson={handleExportPdpaJson}
         onDeleteAccountPermanently={handleDeleteAccountPermanently}
         onOpenSignIn={() => openAuth('signin')}
+      />
+
+      <InstitutionalInfoModal
+        topic={activeInfoTopic}
+        onClose={() => setActiveInfoTopic(null)}
       />
 
       <ToastContainer toasts={toasts} onDismiss={dismissToast} />

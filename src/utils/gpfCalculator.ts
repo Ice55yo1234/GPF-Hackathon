@@ -15,12 +15,12 @@ import type {
 } from '../types/lifeshift';
 
 /**
- * Standalone, UI-independent GPF & Civil Servant Pension Financial Engine.
- * Designed for shared execution across LIFE//SHIFT Web Platform and LIFE//SHIFT Pocket Mobile App.
+ * Institutional Thai Civil Servant Financial, Tax (ภ.ง.ด.91) & CGD Pension Engine.
+ * Pure TypeScript module reusable across Web Platform and Mobile App.
  */
 
 export function calculateThaiIncomeTax(netTaxableIncome: number): number {
-  if (netTaxableIncome <= 0) return 0;
+  if (netTaxableIncome <= 150_000) return 0;
   let tax = 0;
   let prevCap = 0;
   for (const bracket of THAI_PIT_BRACKETS) {
@@ -32,8 +32,12 @@ export function calculateThaiIncomeTax(netTaxableIncome: number): number {
   return Math.max(0, tax);
 }
 
+/**
+ * Returns the marginal Thai PIT rate at a given net taxable income.
+ * Strictly returns 0 whenever netTaxableIncome <= 150,000 THB (tax-exempt tier).
+ */
 export function getMarginalTaxRate(netTaxableIncome: number): number {
-  if (netTaxableIncome <= 0) return 0;
+  if (netTaxableIncome <= 150_000) return 0;
   for (const bracket of THAI_PIT_BRACKETS) {
     if (netTaxableIncome <= bracket.upTo) {
       return bracket.rate;
@@ -42,58 +46,126 @@ export function getMarginalTaxRate(netTaxableIncome: number): number {
   return 0.35;
 }
 
+/**
+ * Authentic P.N.D. 91 (ภ.ง.ด.91) progressive tax & GPF extra savings deduction calculator:
+ * 1) Annual Salary
+ * 2) Less 50% expense deduction (capped at 100,000 THB)
+ * 3) Less 60,000 THB personal allowance
+ * 4) Less existing mandatory 3% GPF contribution
+ * -> Taxable Income Before Extra Savings
+ * 5) Less Extra GPF Saving (total GPF deduction capped at 500,000 THB/year)
+ * -> Exact Annual Tax Saved & Exact Daily Net Cost = (Monthly Extra Saving - Monthly Tax Saved) / 30
+ */
 export function estimateGpfTaxImpact(
   monthlySalary: number,
-  basicMemberRate: number,
-  extraSavingsPct: number
+  basicMemberRate: number = GPF_RULES_CONFIG.BASIC_MEMBER_RATE,
+  extraSavingsPct: number = 0
 ): TaxImpactSummary {
-  const annualGrossIncome = Math.max(0, monthlySalary * 12);
-  const effectiveMemberRate = Math.min(0.3, basicMemberRate + Math.max(0, extraSavingsPct) / 100);
-  const grossMonthlyContribution = monthlySalary * effectiveMemberRate;
-  const annualContribution = grossMonthlyContribution * 12;
-
-  const deductibleContribution = Math.min(
-    annualContribution,
-    GPF_RULES_CONFIG.GPF_TAX_DEDUCTION_CAP_THB
-  );
-
-  const taxableBefore = Math.max(
+  const safeMonthlySalary = Math.max(0, monthlySalary);
+  const clampedBasicRate = Math.max(0, Math.min(0.3, basicMemberRate));
+  const clampedExtraPct = Math.max(
     0,
-    annualGrossIncome - GPF_RULES_CONFIG.STANDARD_PERSONAL_DEDUCTIONS_THB
+    Math.min(GPF_RULES_CONFIG.MAX_EXTRA_SAVINGS_PCT, extraSavingsPct)
   );
-  const taxableAfter = Math.max(0, taxableBefore - deductibleContribution);
+  const effectiveTotalMemberRate = Math.min(0.3, clampedBasicRate + clampedExtraPct / 100);
+  const actualExtraRate = Math.max(0, effectiveTotalMemberRate - clampedBasicRate);
 
-  const taxBefore = calculateThaiIncomeTax(taxableBefore);
-  const taxAfter = calculateThaiIncomeTax(taxableAfter);
-  const estimatedAnnualTaxSaved = Math.max(0, Math.round(taxBefore - taxAfter));
-  const estimatedMonthlyTaxSaved = Math.round(estimatedAnnualTaxSaved / 12);
-  const marginalTaxRatePct = Math.round(getMarginalTaxRate(taxableBefore) * 100);
+  const annualGrossSalary = safeMonthlySalary * 12;
+  const expenseDeduction = Math.min(
+    GPF_RULES_CONFIG.EXPENSE_DEDUCTION_MAX_THB,
+    annualGrossSalary * GPF_RULES_CONFIG.EXPENSE_DEDUCTION_RATE
+  );
+  const personalAllowance = GPF_RULES_CONFIG.PERSONAL_ALLOWANCE_THB;
+
+  const mandatoryGpfAnnual = Math.min(
+    GPF_RULES_CONFIG.GPF_TAX_DEDUCTION_CAP_THB,
+    annualGrossSalary * clampedBasicRate
+  );
+
+  const taxableIncomeBeforeAnyGpf = Math.max(
+    0,
+    annualGrossSalary - expenseDeduction - personalAllowance
+  );
+  const taxableIncomeBeforeExtra = Math.max(
+    0,
+    taxableIncomeBeforeAnyGpf - mandatoryGpfAnnual
+  );
+
+  const remainingDeductionCap = Math.max(
+    0,
+    GPF_RULES_CONFIG.GPF_TAX_DEDUCTION_CAP_THB - mandatoryGpfAnnual
+  );
+  const extraGpfDeductibleAnnual = Math.min(
+    remainingDeductionCap,
+    annualGrossSalary * actualExtraRate
+  );
+
+  const taxableIncomeAfterExtra = Math.max(
+    0,
+    taxableIncomeBeforeExtra - extraGpfDeductibleAnnual
+  );
+
+  const taxBeforeAnyGpf = calculateThaiIncomeTax(taxableIncomeBeforeAnyGpf);
+  const taxPayableBeforeExtra = calculateThaiIncomeTax(taxableIncomeBeforeExtra);
+  const taxPayableAfterExtra = calculateThaiIncomeTax(taxableIncomeAfterExtra);
+
+  // Strictly zero extra tax saved if taxableIncomeBeforeExtra <= 150,000 THB
+  const exactExtraAnnualTaxSaved =
+    taxableIncomeBeforeExtra <= 150_000
+      ? 0
+      : Math.max(0, taxPayableBeforeExtra - taxPayableAfterExtra);
+
+  const extraMonthlyTaxSavedExact = exactExtraAnnualTaxSaved / 12;
+  const monthlyExtraGrossSavingExact = safeMonthlySalary * actualExtraRate;
+  const monthlyExtraNetCostExact = Math.max(
+    0,
+    monthlyExtraGrossSavingExact - extraMonthlyTaxSavedExact
+  );
+  const dailyExtraNetCostExact = monthlyExtraNetCostExact / 30;
+
+  const totalGpfAnnualTaxSaved = Math.max(0, taxBeforeAnyGpf - taxPayableAfterExtra);
+  const grossMonthlyContribution = safeMonthlySalary * effectiveTotalMemberRate;
   const netMonthlyOutOfPocket = Math.max(
     0,
-    Math.round(grossMonthlyContribution - estimatedMonthlyTaxSaved)
+    grossMonthlyContribution - totalGpfAnnualTaxSaved / 12
+  );
+
+  const marginalTaxRatePct = Math.round(
+    getMarginalTaxRate(taxableIncomeBeforeExtra) * 100
   );
 
   return {
-    annualTaxableIncomeEstimate: Math.round(taxableBefore),
-    annualDeductibleGpfContribution: Math.round(deductibleContribution),
+    annualGrossSalary: Math.round(annualGrossSalary),
+    expenseDeduction: Math.round(expenseDeduction),
+    personalAllowance,
+    mandatoryGpfAnnual: Math.round(mandatoryGpfAnnual),
+    taxableIncomeBeforeExtra: Math.round(taxableIncomeBeforeExtra),
+    extraGpfDeductibleAnnual: Math.round(extraGpfDeductibleAnnual),
+    taxableIncomeAfterExtra: Math.round(taxableIncomeAfterExtra),
+    taxPayableBeforeExtra: Math.round(taxPayableBeforeExtra),
+    taxPayableAfterExtra: Math.round(taxPayableAfterExtra),
     marginalTaxRatePct,
-    estimatedAnnualTaxSaved,
-    estimatedMonthlyTaxSaved,
+    extraAnnualTaxSaved: Math.round(exactExtraAnnualTaxSaved),
+    extraMonthlyTaxSaved: Math.round(extraMonthlyTaxSavedExact),
+    totalGpfAnnualTaxSaved: Math.round(totalGpfAnnualTaxSaved),
+    monthlyExtraGrossSaving: Math.round(monthlyExtraGrossSavingExact),
+    monthlyExtraNetCost: Math.round(monthlyExtraNetCostExact),
+    dailyExtraNetCost: Math.round(dailyExtraNetCostExact),
     grossMonthlyContribution: Math.round(grossMonthlyContribution),
-    netMonthlyOutOfPocket,
+    netMonthlyOutOfPocket: Math.round(netMonthlyOutOfPocket),
+    isTaxExemptBracket: taxableIncomeBeforeExtra <= 150_000,
   };
 }
 
-export function estimateMonthlyTakeHome(monthlySalary: number, memberRate: number): number {
-  const contribution = monthlySalary * memberRate;
-  const taxable = Math.max(
-    0,
-    monthlySalary * 12 -
-      GPF_RULES_CONFIG.STANDARD_PERSONAL_DEDUCTIONS_THB -
-      Math.min(contribution * 12, GPF_RULES_CONFIG.GPF_TAX_DEDUCTION_CAP_THB)
-  );
-  const monthlyTax = calculateThaiIncomeTax(taxable) / 12;
-  return Math.max(0, monthlySalary - contribution - monthlyTax);
+export function estimateMonthlyTakeHome(
+  monthlySalary: number,
+  basicMemberRate: number = GPF_RULES_CONFIG.BASIC_MEMBER_RATE,
+  extraSavingsPct: number = 0
+): number {
+  const safeSalary = Math.max(0, monthlySalary);
+  const taxSummary = estimateGpfTaxImpact(safeSalary, basicMemberRate, extraSavingsPct);
+  const monthlyTax = taxSummary.taxPayableAfterExtra / 12;
+  return Math.max(0, safeSalary - taxSummary.grossMonthlyContribution - monthlyTax);
 }
 
 export function calculateMonthlyDrawdownFromLumpSum(
@@ -120,14 +192,21 @@ export function calculateRequiredLumpSumForMonthlyPayout(
   return monthlyPayout * ((1 - Math.pow(1 + r, -months)) / r);
 }
 
+/**
+ * Comptroller General's Department (กรมบัญชีกลาง) Civil Servant Pension Formula for GPF Members:
+ * Monthly Pension = (Final 60-Month Average Salary × Total Service Years) / 50
+ * Strictly capped at 70% of Final 60-Month Average Salary (and never exceeding 70% of final salary).
+ */
 export function estimateCivilServantPension(
   avgLast60Salary: number,
-  totalServiceYears: number
+  totalServiceYears: number,
+  finalSalary?: number
 ): number {
   if (avgLast60Salary <= 0 || totalServiceYears <= 0) return 0;
   const rawPension = (avgLast60Salary * totalServiceYears) / PENSION_RULES.DIVISOR;
-  const cap = avgLast60Salary * PENSION_RULES.MAX_RATIO;
-  return Math.min(rawPension, cap);
+  const capAvg60 = avgLast60Salary * PENSION_RULES.MAX_RATIO;
+  const capFinal = finalSalary && finalSalary > 0 ? finalSalary * PENSION_RULES.MAX_RATIO : capAvg60;
+  return Math.min(rawPension, capAvg60, capFinal);
 }
 
 export function getPensionRatio(totalServiceYears: number): number {
@@ -175,7 +254,7 @@ function runCoreProjection(
   let currentSalary = Math.max(0, input.currentSalary);
   let extraPctCurrentYear = baseExtraPct;
   let crisisImpactAmount = 0;
-  const salaryHistory: number[] = [currentSalary];
+  const monthlyPaychecks: number[] = [];
 
   const timeline: YearlyProjectionPoint[] = [
     {
@@ -207,13 +286,13 @@ function runCoreProjection(
         extraPctCurrentYear = Math.max(extraPctCurrentYear, nextTotalPct - basicRate * 100);
       }
     }
-    salaryHistory.push(currentSalary);
 
     const effectiveMemberRate = Math.min(0.3, basicRate + extraPctCurrentYear / 100);
     const monthlyMemberContrib = currentSalary * effectiveMemberRate;
     const monthlyGovContrib = currentSalary * totalGovRate;
 
     for (let m = 0; m < 12; m++) {
+      monthlyPaychecks.push(currentSalary);
       balance = (balance + monthlyMemberContrib + monthlyGovContrib) * (1 + monthlyRate);
       memberCum += monthlyMemberContrib;
       govCum += monthlyGovContrib;
@@ -243,8 +322,13 @@ function runCoreProjection(
     });
   }
 
-  const last5 = salaryHistory.slice(-5);
-  const avgLast60Salary = last5.reduce((sum, v) => sum + v, 0) / Math.max(1, last5.length);
+  const last60Months =
+    monthlyPaychecks.length > 0
+      ? monthlyPaychecks.slice(-PENSION_RULES.AVERAGE_MONTHS)
+      : [currentSalary];
+  const avgLast60Salary =
+    last60Months.reduce((sum, s) => sum + s, 0) / Math.max(1, last60Months.length);
+
   const totalPrincipal = input.currentSavings + memberCum + govCum;
   const totalInvestmentReturn = Math.max(0, balance - totalPrincipal);
 
@@ -272,12 +356,13 @@ function solveRequiredExtraPct(input: FinancialInput, currentMonthlyGapTodayValu
   const maxAllowedExtra = GPF_RULES_CONFIG.MAX_EXTRA_SAVINGS_PCT - input.extraSavingsPct;
   if (maxAllowedExtra <= 0) return 0;
 
+  const totalServiceYears = Math.max(0, input.yearsOfService + yearsToRetire);
   let low = 0;
   let high = maxAllowedExtra;
 
   const maxTest = runCoreProjection(input, GPF_RULES_CONFIG.MAX_EXTRA_SAVINGS_PCT);
   const maxPension = input.includeGovPensionEstimate
-    ? estimateCivilServantPension(maxTest.avgLast60Salary, input.yearsOfService + yearsToRetire)
+    ? estimateCivilServantPension(maxTest.avgLast60Salary, totalServiceYears, maxTest.finalSalary)
     : 0;
   const maxMonthlyToday =
     (calculateMonthlyDrawdownFromLumpSum(
@@ -296,7 +381,7 @@ function solveRequiredExtraPct(input: FinancialInput, currentMonthlyGapTodayValu
     const mid = (low + high) / 2;
     const proj = runCoreProjection(input, input.extraSavingsPct + mid);
     const pension = input.includeGovPensionEstimate
-      ? estimateCivilServantPension(proj.avgLast60Salary, input.yearsOfService + yearsToRetire)
+      ? estimateCivilServantPension(proj.avgLast60Salary, totalServiceYears, proj.finalSalary)
       : 0;
     const monthlyToday =
       (calculateMonthlyDrawdownFromLumpSum(
@@ -319,7 +404,8 @@ function solveRequiredExtraPct(input: FinancialInput, currentMonthlyGapTodayValu
 
 export function simulateRetirement(input: FinancialInput): SimulationResult {
   const yearsToRetire = Math.max(0, Math.round(input.retirementAge - input.currentAge));
-  const projectedServiceYears = Math.max(0, input.yearsOfService + yearsToRetire);
+  const currentServiceYears = Math.max(0, input.yearsOfService);
+  const projectedServiceYears = currentServiceYears + yearsToRetire;
   const inflationRate = input.inflationRate ?? GPF_RULES_CONFIG.DEFAULT_INFLATION_RATE;
   const inflationFactor = Math.pow(1 + inflationRate, yearsToRetire);
 
@@ -332,7 +418,7 @@ export function simulateRetirement(input: FinancialInput): SimulationResult {
   );
 
   const estimatedGovPensionNominal = input.includeGovPensionEstimate
-    ? estimateCivilServantPension(core.avgLast60Salary, projectedServiceYears)
+    ? estimateCivilServantPension(core.avgLast60Salary, projectedServiceYears, core.finalSalary)
     : 0;
 
   const totalProjectedMonthlyNominal = monthlyDrawdownNominal + estimatedGovPensionNominal;
@@ -360,7 +446,7 @@ export function simulateRetirement(input: FinancialInput): SimulationResult {
   const totalProjectedFundTodayValue = Math.round(core.totalFund / inflationFactor);
   const fundingRatioPercent =
     input.monthlyGoal > 0
-      ? Math.min(200, (totalProjectedMonthlyTodayValue / input.monthlyGoal) * 100)
+      ? Math.min(250, (totalProjectedMonthlyTodayValue / input.monthlyGoal) * 100)
       : 100;
 
   const requiredExtraSavingsPct = solveRequiredExtraPct(input, monthlyGap);
@@ -377,7 +463,9 @@ export function simulateRetirement(input: FinancialInput): SimulationResult {
   const status: SimulationResult['status'] =
     monthlyGap === 0 ? 'surplus' : fundingRatioPercent >= 85 ? 'near_target' : 'gap';
 
+  const uncappedPct = (projectedServiceYears / PENSION_RULES.DIVISOR) * 100;
   const pensionRatioPct = Math.round(getPensionRatio(projectedServiceYears) * 100);
+  const isPensionCappedAt70 = uncappedPct > 70;
   const pensionShareOfIncomePct =
     totalProjectedMonthlyNominal > 0
       ? Math.round((estimatedGovPensionNominal / totalProjectedMonthlyNominal) * 100)
@@ -385,6 +473,7 @@ export function simulateRetirement(input: FinancialInput): SimulationResult {
 
   return {
     yearsToRetire,
+    currentServiceYears,
     projectedServiceYears,
     projectedFinalSalary: Math.round(core.finalSalary),
     projectedAvgLast60Salary: Math.round(core.avgLast60Salary),
@@ -409,7 +498,9 @@ export function simulateRetirement(input: FinancialInput): SimulationResult {
     requiredExtraSavingsPct,
     requiredExtraMonthlyTHB,
     taxImpact,
+    pensionFormulaPercent: Number(uncappedPct.toFixed(1)),
     pensionRatioPct,
+    isPensionCappedAt70,
     pensionShareOfIncomePct,
     status,
   };
@@ -478,7 +569,7 @@ export function solveCashflowAndDebtComparison(params: {
   const planReturnRate = Math.max(0.01, params.planAnnualReturnRate);
   const horizonYears = Math.max(5, Math.min(35, params.yearsToRetire));
 
-  const takeHomeAtBase3Pct = Math.round(estimateMonthlyTakeHome(salary, 0.03));
+  const takeHomeAtBase3Pct = Math.round(estimateMonthlyTakeHome(salary, 0.03, 0));
   const freeCashflowBeforeExtra = Math.max(0, takeHomeAtBase3Pct - monthlyExpense);
   const govBaseMonthlyMatchTHB = Math.round(salary * GPF_RULES_CONFIG.GOV_MATCH_RATE);
 
@@ -489,24 +580,27 @@ export function solveCashflowAndDebtComparison(params: {
     rawSafePct = Math.max(1, Math.min(GPF_RULES_CONFIG.MAX_EXTRA_SAVINGS_PCT, rawSafePct));
   }
 
-  const taxBase = estimateGpfTaxImpact(salary, 0.03, 0);
   const taxWithExtra = estimateGpfTaxImpact(salary, 0.03, rawSafePct);
 
-  const extraGrossMonthlyTHB = Math.round((salary * rawSafePct) / 100);
-  const incrementalMonthlyTaxSavedTHB = Math.max(
-    0,
-    taxWithExtra.estimatedMonthlyTaxSaved - taxBase.estimatedMonthlyTaxSaved
-  );
-  const extraNetMonthlyCostTHB = Math.max(
-    0,
-    extraGrossMonthlyTHB - incrementalMonthlyTaxSavedTHB
-  );
-  const dailyNetCostTHB = Math.max(0, Math.round(extraNetMonthlyCostTHB / 30));
+  const extraGrossMonthlyTHB = taxWithExtra.monthlyExtraGrossSaving;
+  const extraAnnualTaxSavedTHB = taxWithExtra.extraAnnualTaxSaved;
+  const incrementalMonthlyTaxSavedTHB = taxWithExtra.extraMonthlyTaxSaved;
+  const extraNetMonthlyCostTHB = taxWithExtra.monthlyExtraNetCost;
+  const dailyNetCostTHB = taxWithExtra.dailyExtraNetCost;
   const remainingSafetyBufferTHB = Math.max(0, freeCashflowBeforeExtra - extraNetMonthlyCostTHB);
 
-  // Total GPF member benefit combines: immediate PIT tax deduction + compounding + base 3% gov matching foundation
-  const marginalRate = Math.min(0.35, taxBase.marginalTaxRatePct / 100);
-  const taxBoostMultiplier = 1 / Math.max(0.65, 1 - marginalRate);
+  // Effective annualized benefit of GPF extra savings:
+  // If in 0% tax-exempt bracket, effective return equals exact portfolio compounding return (zero fake tax boost!).
+  const effectiveTaxRebateFraction =
+    extraGrossMonthlyTHB > 0
+      ? Math.min(0.35, (extraAnnualTaxSavedTHB / 12) / extraGrossMonthlyTHB)
+      : taxWithExtra.marginalTaxRatePct / 100;
+
+  const taxBoostMultiplier =
+    taxWithExtra.isTaxExemptBracket || effectiveTaxRebateFraction <= 0
+      ? 1
+      : 1 / Math.max(0.65, 1 - effectiveTaxRebateFraction);
+
   const effectiveAnnualDecimal =
     Math.pow(Math.pow(1 + planReturnRate, horizonYears) * taxBoostMultiplier, 1 / horizonYears) - 1;
   const gpfEffectiveAnnualPct = Number((effectiveAnnualDecimal * 100).toFixed(2));
@@ -527,6 +621,12 @@ export function solveCashflowAndDebtComparison(params: {
   const gpfTotal10Yr = futureValueSeries(grossInvestedFrom1000Net, gpfMonthlyRate, months10Yr);
   const gpf10YrBenefitPer1000 = Math.max(0, Math.round(gpfTotal10Yr - 120000));
 
+  const taxClauseTh = taxWithExtra.isTaxExemptBracket
+    ? 'เงินได้สุทธิอยู่ในเกณฑ์ยกเว้นภาษี (ไม่เกิน 150,000 บาท/ปี)'
+    : `สิทธิลดหย่อนภาษี ภ.ง.ด.91 ฐาน ${taxWithExtra.marginalTaxRatePct}% (ประหยัด ${formatTHB(
+        extraAnnualTaxSavedTHB
+      )} บ./ปี)`;
+
   let winner: CashflowSolverResult['winner'] = 'gpf';
   let verdictTitleTh = '';
   let verdictDetailTh = '';
@@ -534,35 +634,31 @@ export function solveCashflowAndDebtComparison(params: {
   if (coopAnnualRatePct <= 0) {
     winner = 'gpf';
     verdictTitleTh = 'เดินหน้าออมเพิ่ม กบข. ได้เต็มศักยภาพ';
-    verdictDetailTh = `คุณไม่มีภาระดอกเบี้ยสหกรณ์ นอกจากได้เงินสมทบรัฐ 3% (${formatTHB(
-      govBaseMonthlyMatchTHB
-    )} บ./เดือน) บนส่วนพื้นฐานแล้ว เงินออมเพิ่มยังได้เครดิตลดหย่อนภาษีฐาน ${
-      taxBase.marginalTaxRatePct
-    }% และผลตอบแทนทบต้นรวม ${gpfEffectiveAnnualPct.toFixed(1)}% ต่อปี`;
+    verdictDetailTh = `ไม่มีภาระดอกเบี้ยสหกรณ์ เงินออมเพิ่มได้รับผลตอบแทนทบต้นเฉลี่ย ${gpfEffectiveAnnualPct.toFixed(
+      1
+    )}% ต่อปี (${taxClauseTh}) ควบคู่เงินสมทบรัฐพื้นฐาน ${formatTHB(govBaseMonthlyMatchTHB)} บาท/เดือน`;
   } else if (coopAnnualRatePct > gpfEffectiveAnnualPct + 0.6) {
     winner = 'coop';
-    verdictTitleTh = 'ดอกเบี้ยหนี้สูงกว่า แนะนำเน้นโปะหนี้สหกรณ์ก่อน';
-    verdictDetailTh = `ดอกเบี้ยสหกรณ์ ${coopAnnualRatePct.toFixed(
+    verdictTitleTh = 'อัตราดอกเบี้ยหนี้สหกรณ์สูงกว่า แนะนำมุ่งตัดต้นหนี้สหกรณ์ก่อน';
+    verdictDetailTh = `ดอกเบี้ยเงินกู้สหกรณ์ ${coopAnnualRatePct.toFixed(
       1
-    )}% ต่อปีสูงกว่าผลตอบแทนสุทธิรวมภาษีของเงินออมเพิ่ม (${gpfEffectiveAnnualPct.toFixed(
+    )}% ต่อปีสูงกว่าผลตอบแทนสุทธิรวมของเงินออมเพิ่ม (${gpfEffectiveAnnualPct.toFixed(
       1
-    )}%) แนะนำรักษาสิทธิ์สมทบรัฐ 3% พื้นฐานไว้ แล้วนำสภาพคล่องส่วนเกินไปตัดต้นหนี้สหกรณ์ก่อน`;
+    )}% • ${taxClauseTh}) แนะนำคงสะสม กบข. พื้นฐาน 3% เพื่อรับเงินสมทบรัฐ และนำสภาพคล่องส่วนเกินไปโปะหนี้สหกรณ์ก่อน`;
   } else if (Math.abs(coopAnnualRatePct - gpfEffectiveAnnualPct) <= 0.6) {
     winner = 'split';
-    verdictTitleTh = 'ความคุ้มค่าใกล้เคียงกัน แนะนำแบ่งสัดส่วน 50 : 50';
-    verdictDetailTh = `ผลตอบแทนรวมภาษีของ กบข. (${gpfEffectiveAnnualPct.toFixed(
+    verdictTitleTh = 'ความคุ้มค่าใกล้เคียงกัน แนะนำจัดสรรสัดส่วน 50 : 50';
+    verdictDetailTh = `ผลตอบแทนสุทธิของ กบข. (${gpfEffectiveAnnualPct.toFixed(
       1
     )}%) ใกล้เคียงกับดอกเบี้ยสหกรณ์ (${coopAnnualRatePct.toFixed(
       1
-    )}%) แนะนำออมเพิ่มตามเพดานปลอดภัยเพื่อรับเงินคืนภาษี แล้วนำเงินคืนภาษีไปโปะต้นสหกรณ์ทุกปี`;
+    )}%) แนะนำแบ่งเงินส่วนเกินครึ่งหนึ่งออมเพิ่ม กบข. และอีกครึ่งหนึ่งชำระคืนต้นเงินกู้สหกรณ์ควบคู่กัน`;
   } else {
     winner = 'gpf';
-    verdictTitleTh = 'ออมเพิ่ม กบข. ให้ผลคุ้มค่ารวมสูงกว่าดอกเบี้ยสหกรณ์';
-    verdictDetailTh = `เมื่อรวมสิทธิ์ลดหย่อนภาษีฐาน ${taxBase.marginalTaxRatePct}% และผลตอบแทนทบต้นระยะยาว กบข. ให้ผลคุ้มค่าเทียบเท่า ${gpfEffectiveAnnualPct.toFixed(
+    verdictTitleTh = 'ออมเพิ่ม กบข. ให้ผลประโยชน์สุทธิสูงกว่าดอกเบี้ยสหกรณ์';
+    verdictDetailTh = `เมื่อคำนวณรวม ${taxClauseTh} และผลตอบแทนทบต้นระยะยาว กบข. ให้ผลคุ้มค่าเทียบเท่า ${gpfEffectiveAnnualPct.toFixed(
       1
-    )}% ต่อปี เหนือกว่าดอกเบี้ยสหกรณ์ ${coopAnnualRatePct.toFixed(
-      1
-    )}% พร้อมรับเงินสมทบรัฐพื้นฐาน ${formatTHB(govBaseMonthlyMatchTHB)} บาท/เดือนต่อเนื่อง`;
+    )}% ต่อปี เหนือกว่าดอกเบี้ยสหกรณ์ ${coopAnnualRatePct.toFixed(1)}% ต่อปี`;
   }
 
   return {
@@ -571,11 +667,13 @@ export function solveCashflowAndDebtComparison(params: {
     recommendedExtraPct: rawSafePct,
     extraGrossMonthlyTHB,
     govBaseMonthlyMatchTHB,
+    extraAnnualTaxSavedTHB,
     incrementalMonthlyTaxSavedTHB,
     extraNetMonthlyCostTHB,
     dailyNetCostTHB,
     remainingSafetyBufferTHB,
-    marginalTaxRatePct: taxBase.marginalTaxRatePct,
+    marginalTaxRatePct: taxWithExtra.marginalTaxRatePct,
+    isTaxExemptBracket: taxWithExtra.isTaxExemptBracket,
     coopAnnualRatePct,
     gpfEffectiveAnnualPct,
     coop10YrBenefitPer1000,

@@ -23,10 +23,10 @@
 
 ```mermaid
 flowchart TB
-    subgraph L1["1. ชั้นส่วนติดต่อผู้ใช้ (Presentation Layer - React 19 + TypeScript)"]
-        UI_SHELL["App.tsx: จัดการสถานะหลัก ขนาดตัวอักษร และการนำทาง"]
-        UI_TABS["CashflowTab / SimulatorTab / CheatSheetTab"]
-        UI_MODALS["AuthModal (สมัครและเข้าสู่ระบบ) / PdpaModal (ส่งออกและลบข้อมูล)"]
+    subgraph L1["1. ชั้นส่วนติดต่อผู้ใช้ระดับสถาบัน (Presentation Layer - React 19 + TypeScript)"]
+        UI_SHELL["App.tsx + Header (Top Utility Bar & Dropdown Nav) + MegaFooter 5 คอลัมน์"]
+        UI_TABS["HomeWorkspace / PlanningWorkspace / FutureWorkspace / InvestWorkspace / ReportWorkspace"]
+        UI_MODALS["AuthModal / PdpaModal / InstitutionalInfoModal"]
         UI_CHART["ComparisonAreaChart: กราฟ SVG เปรียบเทียบเส้นทางความมั่งคั่ง"]
     end
 
@@ -117,6 +117,7 @@ erDiagram
     ENCRYPTED_MEMBER_PLAN {
         uuid userId FK
         int age
+        int yearsOfService
         numeric salary
         numeric monthlyExpense
         numeric coopDebtRate
@@ -194,5 +195,5 @@ flowchart LR
 1. **การตรวจสอบคุณภาพอัตโนมัติก่อนส่งมอบ:**
    - รัน `npm test` เพื่อตรวจสอบหน่วยคำนวณทางการเงิน การแฮชรหัสผ่าน SHA-256 การเข้ารหัส AES-256-GCM และสิทธิ PDPA
    - รัน `npm run build` เพื่อตรวจสอบชนิดข้อมูล TypeScript (`tsc -b`) และแยกไฟล์ชุดติดตั้ง (`react`, `icons`, `supabase`, `index`)
-2. **การเผยแพร่อัตโนมัติด้วย GitHub Actions (`.github/workflows/deploy.yml`):**
-   - ทุกครั้งที่มีการอัปเดตเข้าสู่สาขา `main` เวิร์กโฟลว์จะติดตั้งแพ็กเกจด้วย `npm ci` สร้างชุดไฟล์ใน `./dist` ภายใต้พาธ `/GPF-Hackathon/` และอัปโหลดขึ้น GitHub Pages โดยอัตโนมัติ
+2. **การเผยแพร่สู่ GitHub Pages (`docs/` Branch Deployment & `.github/workflows/deploy.yml`):**
+   - `npm run build` สร้างชุดไฟล์ Production ลงในโฟลเดอร์ `./docs` (พร้อม `.nojekyll`) ภายใต้พาธ `/GPF-Hackathon/` รองรับทั้งการเผยแพร่โดยตรงจากสาขา `main` (`/docs`) และเวิร์กโฟลว์ GitHub Actions

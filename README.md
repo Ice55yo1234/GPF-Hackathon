@@ -31,13 +31,14 @@
 
 ```mermaid
 flowchart TD
-    subgraph UI["ชั้นการแสดงผลและการเข้าถึง (Presentation & Accessibility Layer)"]
-        H["แถบเครื่องมือปรับขนาดอักษร ก เล็ก / ก กลาง / ก ใหญ่"]
-        S["แถบทางลัดด่วน 4 มิติบนแบนเนอร์หลัก"]
-        W1["พื้นที่ทำงานที่ 1: เช็กความไหววันนี้"]
-        W2["พื้นที่ทำงานที่ 2: จำลองอนาคตและเลือกแผน"]
-        W3["พื้นที่ทำงานที่ 3: โพยตั้งค่าแอป My GPF"]
-        PDPA_UI["ศูนย์จัดการสิทธิข้อมูลส่วนบุคคล PDPA"]
+    subgraph UI["ชั้นการแสดงผลและการเข้าถึงระดับสถาบัน (Institutional Presentation Layer)"]
+        H["Top Utility Bar (#0B0E14) + Main Navigation Dropdowns (#12161F) + ก เล็ก/กลาง/ใหญ่"]
+        W0["1. หน้าหลัก (HomeWorkspace): Executive Command Center & Quick Launch"]
+        W1["2. วางแผนการเงินและหนี้สิน (PlanningWorkspace): Safe-to-Save • หนี้สหกรณ์ • ภาษี ภ.ง.ด.91"]
+        W2["3. จำลองอนาคตและบำนาญ (FutureWorkspace): บำนาญกรมบัญชีกลาง + กบข. • วิกฤต -20%"]
+        W3["4. แผนการลงทุนและ ESG (InvestWorkspace): เทียบ 4 แผนหลัก & เศรษฐกิจไทยยั่งยืน"]
+        W4["5. บริการสมาชิกและตั้งค่า My GPF (ReportWorkspace): ใบสรุป A4 พิมพ์ได้ทันที"]
+        MF["MegaFooter 5 คอลัมน์ + InstitutionalInfoModal + ศูนย์จัดการข้อมูล PDPA"]
     end
 
     subgraph ENGINE["ชั้นประมวลผลทางการเงินบริสุทธิ์ (Shared Financial Engine)"]
@@ -56,12 +57,14 @@ flowchart TD
         CLOUD["Phase 2 Ready: SupabaseRepository + PostgreSQL RLS"]
     end
 
+    W0 --> CALC
     W1 --> CALC
     W2 --> CALC
     W3 --> CALC
+    W4 --> CALC
     CALC --> CONST
     UI --> AUTH
-    PDPA_UI --> AUTH
+    MF --> AUTH
     AUTH --> CRYPTO
     AUTH --> REPO
     REPO --> LOCAL
@@ -73,7 +76,7 @@ flowchart TD
 - `src/data/gpfConstants.ts` — ศูนย์รวมกฎระเบียบ กบข. (3% สะสม + 3% สมทบ + 2% ชดเชย + เพดาน 30%) ตารางภาษีเงินได้บุคคลธรรมดา และแผนการลงทุนทั้ง 4 แผน
 - `src/services/authService.ts` — บริการสมัครสมาชิก เข้าสู่ระบบ แฮชรหัสผ่านด้วย `Web Crypto SHA-256` และดำเนินการตามสิทธิเจ้าของข้อมูลส่วนบุคคล
 - `src/services/storageRepository.ts` — ชั้นจัดการข้อมูลผ่าน `IStorageRepository` โดยมี `LocalEncryptedRepository` (เข้ารหัส `AES-256-GCM`) ทำงานหลักในระยะที่ 1 และ `SupabaseRepository` รองรับการขยายสู่คลาวด์ในระยะที่ 2
-- `src/components/` — ชุดส่วนติดต่อผู้ใช้แยกอิสระ (`Header`, `HeroShortcutBanner`, `CashflowTab`, `SimulatorTab`, `ComparisonAreaChart`, `CheatSheetTab`, `AuthModal`, `PdpaModal`, `Toast`)
+- `src/components/` — ชุดส่วนติดต่อผู้ใช้ระดับสถาบันแยกอิสระ (`Header`, `HomeWorkspace`, `PlanningWorkspace`, `FutureWorkspace`, `InvestWorkspace`, `ReportWorkspace`, `ComparisonAreaChart`, `MegaFooter`, `InstitutionalInfoModal`, `AuthModal`, `PdpaModal`, `Toast`)
 
 ---
 
@@ -85,7 +88,7 @@ LIFE//SHIFT ยึดหลัก **การเก็บข้อมูลเ�
 | :--- | :--- | :--- | :--- |
 | **ข้อมูลบัญชีผู้ใช้** | `fullName`, `email`, `pdpaConsentedAt` | จัดเก็บเมื่อสมัครสมาชิก | บันทึกเวลาให้ความยินยอมชัดเจน |
 | **ข้อมูลรหัสผ่าน** | `passwordSaltHex`, `passwordHashHex` | จัดเก็บเฉพาะค่าแฮช | แฮชทางเดียวด้วย **Web Crypto SHA-256 + Random 128-bit Salt** (ไม่เก็บรหัสผ่านจริงเด็ดขาด) |
-| **ข้อมูลแผนการเงิน 8 รายการ** | `age`, `salary`, `monthlyExpense`, `coopDebtRate`, `currentGpfBalance`, `extraSavingPct`, `selectedPlan`, `targetRetirementIncome` | จัดเก็บเฉพาะชุดตัวเลขวางแผน | เข้ารหัสลับระดับอุปกรณ์ด้วยมาตรฐาน **AES-256-GCM** พร้อมสุ่ม IV ใหม่ทุกครั้งที่บันทึก |
+| **ข้อมูลแผนการเงิน 9 รายการ** | `age`, `yearsOfService`, `salary`, `monthlyExpense`, `coopDebtRate`, `currentGpfBalance`, `extraSavingPct`, `selectedPlan`, `targetRetirementIncome` | จัดเก็บเฉพาะชุดตัวเลขวางแผน | เข้ารหัสลับระดับอุปกรณ์ด้วยมาตรฐาน **AES-256-GCM** พร้อมสุ่ม IV ใหม่ทุกครั้งที่บันทึก |
 | **ข้อมูลต้องห้ามความเสี่ยงสูง** | **เลขประจำตัวประชาชน 13 หลัก**, **เลขบัญชีธนาคาร**, **รหัสผ่านแอป My GPF** | **ห้ามขอและไม่จัดเก็บเด็ดขาด** | ตัดออกจากแบบฟอร์มและโครงสร้างฐานข้อมูลทั้งหมด 100% |
 
 ### สิทธิของเจ้าของข้อมูลส่วนบุคคลที่ใช้งานได้จริงในระบบ
@@ -150,9 +153,9 @@ npm run build
 ```
 
 ### คู่มือการเผยแพร่ขึ้น GitHub Pages (`GPF-Hackathon`)
-1. โครงการตั้งค่า `base: '/GPF-Hackathon/'` ใน [`vite.config.ts`](./vite.config.ts) และเตรียมเวิร์กโฟลว์อัตโนมัติไว้ที่ [`.github/workflows/deploy.yml`](./.github/workflows/deploy.yml) เรียบร้อยแล้ว
-2. บนหน้า GitHub ของคลัง `GPF-Hackathon` ไปที่เมนู **Settings → Pages** และเลือก **Source** เป็น **GitHub Actions**
-3. เมื่อ Push โค้ดขึ้นสาขา `main` ระบบจะตรวจสอบ TypeScript สร้างไฟล์ Production และเผยแพร่สู่ GitHub Pages โดยอัตโนมัติ (ทำงานได้สมบูรณ์ทันทีด้วย `LocalEncryptedRepository` และรองรับการเพิ่ม Secrets สำหรับ Supabase ในระยะที่ 2)
+1. โครงการตั้งค่า `base: '/GPF-Hackathon/'` และ `build.outDir: 'docs'` ใน [`vite.config.ts`](./vite.config.ts) พร้อมไฟล์ `.nojekyll` เพื่อให้เผยแพร่ผ่าน GitHub Pages ได้ทันทีโดยไม่ติดปัญหา Jekyll
+2. บนหน้า GitHub ของคลัง `GPF-Hackathon` ไปที่เมนู **Settings → Pages** เลือก **Deploy from a branch** → สาขา **`main`** → โฟลเดอร์ **`/docs`** แล้วกด **Save**
+3. เมื่อรัน `npm run build` และ Push โค้ดพร้อมโฟลเดอร์ `docs/` ขึ้นสาขา `main` เว็บไซต์จะอัปเดตและใช้งานได้ครบทุกฟีเจอร์ทันทีด้วย `LocalEncryptedRepository` (และรองรับการเชื่อมต่อ Supabase ในระยะที่ 2)
 
 ---
 
